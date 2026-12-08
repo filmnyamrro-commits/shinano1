@@ -1,0 +1,6 @@
+{
+  "name": "Math Basketball Challenge",
+  "description": "An interactive 2D arcade basketball game where players solve addition, subtraction, multiplication, and division challenges to execute basketball moves and score.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

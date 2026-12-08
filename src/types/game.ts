@@ -1,0 +1,450 @@
+export type ScreenState =
+  | 'INTRO'
+  | 'MAIN_MENU'
+  | 'CHOOSE_MODE'
+  | 'CHOOSE_DIFFICULTY'
+  | 'GAMEPLAY'
+  | 'GAME_OVER';
+
+export type GameMode = 'PRACTICE' | 'CHALLENGE' | 'TWO_PLAYER';
+
+export type Difficulty = 'EASY' | 'MEDIUM' | 'HARD';
+
+export type MaestroClass =
+  | 'BEHIND_SHADOW'
+  | 'CHARGING_BULL'
+  | 'WHITE_SNIPE'
+  | 'FOODIE'
+  | 'RETIRED_SAMURAI';
+
+export type MoveType =
+  | 'SHOOT'
+  | 'DUNK'
+  | 'LAYUP'
+  | 'DRIBBLE'
+  | 'THREE_POINT'
+  | 'SUPER_SHOOT'
+  | 'HUSS_HUSS_HUSS'
+  | 'SHADOW_PHANTOM'
+  | 'BULL_METEOR_DUNK'
+  | 'SNIPE_LASER_THREE'
+  | 'FOODIE_EAT_BALL'
+  | 'FOODIE_FOOD_TOWER'
+  | 'SAMURAI_SLICE_BALL'
+  | 'PASS'
+  | 'STEAL'
+  | 'BLOCK'
+  | 'FREE_THROW'
+  | 'RECOVER';
+
+export type InjuryType =
+  | 'ANKLE_SPRAIN'
+  | 'KNEE_STRAIN'
+  | 'SHOULDER_JAM'
+  | 'BALDY_KICK'
+  | 'METEOR_BLAST';
+
+export interface InjuryState {
+  type: InjuryType;
+  label: string;
+  effectSummary: string;
+  turnsRemaining: number;
+}
+
+export const INJURY_CATALOG: Record<
+  InjuryType,
+  { label: string; effectSummary: string; turns: number }
+> = {
+  ANKLE_SPRAIN: {
+    label: 'Broken Ankles',
+    effectSummary: 'Dunks locked & −2s math clock while ankles heal',
+    turns: 2,
+  },
+  KNEE_STRAIN: {
+    label: 'Knee Strain',
+    effectSummary: 'Dunks locked & −2s math clock while recovering',
+    turns: 2,
+  },
+  SHOULDER_JAM: {
+    label: 'Shoulder Jam',
+    effectSummary: 'Dunks locked & −2s math clock until healed',
+    turns: 2,
+  },
+  BALDY_KICK: {
+    label: "Baldy's 10x Kick",
+    effectSummary: 'Kicked 10 times by 4 Baldys then gently put down! Dunks locked & −2s clock',
+    turns: 2,
+  },
+  METEOR_BLAST: {
+    label: 'Meteor Blast',
+    effectSummary: 'Hit by Charging Bull meteor explosion! Dunks locked & −2s clock',
+    turns: 2,
+  },
+};
+
+export interface CoachDirective {
+  moveId: MoveType;
+  moveLabel: string;
+  quote: string;
+}
+
+export type MathOperator = '+' | '-' | '×' | '÷';
+
+export interface MathQuestion {
+  id: string;
+  a: number;
+  b: number;
+  operator: MathOperator;
+  prompt: string;
+  correctAnswer: number;
+  choices: number[];
+}
+
+export type PlayerTeam = 'PLAYER_1' | 'PLAYER_2' | 'AI';
+
+export type TurnPhase =
+  | 'SELECT_MOVE'
+  | 'SOLVE_MATH'
+  | 'FEEDBACK_ANIMATING'
+  | 'REPLAY'
+  | 'OPPONENT_PROMPT'
+  | 'AI_THINKING';
+
+export interface MoveDefinition {
+  id: MoveType;
+  label: string;
+  shortDesc: string;
+  pointsLabel: string;
+  points: number;
+  category: 'SCORING' | 'TACTICAL' | 'DEFENSE' | 'SUPER' | 'CLASS_SPECIAL';
+}
+
+export interface MaestroDefinition {
+  id: MaestroClass;
+  name: string;
+  role: string;
+  specialty: string;
+  perkSummary: string;
+  specialMoveId: MoveType;
+  specialMoveLabel: string;
+  jerseyColor: string;
+  accentColor: string;
+  auraColor: string;
+  extraTimeSeconds: number;
+  defenderContestPenalty: number; // reduces AI accuracy
+  shooterBonusPoints: number; // bonus on 3PT / Super Shoot / Snipe Laser
+}
+
+export const MAESTRO_CLASSES: Record<MaestroClass, MaestroDefinition> = {
+  BEHIND_SHADOW: {
+    id: 'BEHIND_SHADOW',
+    name: 'Behind the Shadow',
+    role: 'Court Controller',
+    specialty: 'Playmaking · Dribble · Pass · Shadow Phantom',
+    perkSummary: '+2s extra math timer & unleashes Shadow Phantom decoy fadeaways (3 PTS).',
+    specialMoveId: 'SHADOW_PHANTOM',
+    specialMoveLabel: 'Shadow Phantom',
+    jerseyColor: '#312E81',
+    accentColor: '#818CF8',
+    auraColor: '#A5B4FC',
+    extraTimeSeconds: 2,
+    defenderContestPenalty: 0.05,
+    shooterBonusPoints: 0,
+  },
+  CHARGING_BULL: {
+    id: 'CHARGING_BULL',
+    name: 'Charging Bull',
+    role: 'Best Defender',
+    specialty: 'Lockdown Defense · Block · Bull Meteor Dunk',
+    perkSummary: 'Disrupts AI shots by 20%, blocks high, & drops a Meteor that explodes and injures nearby players.',
+    specialMoveId: 'BULL_METEOR_DUNK',
+    specialMoveLabel: 'Bull Meteor Dunk',
+    jerseyColor: '#991B1B',
+    accentColor: '#F59E0B',
+    auraColor: '#FBBF24',
+    extraTimeSeconds: 0,
+    defenderContestPenalty: 0.2,
+    shooterBonusPoints: 0,
+  },
+  WHITE_SNIPE: {
+    id: 'WHITE_SNIPE',
+    name: 'White Snipe',
+    role: 'Best Shooter',
+    specialty: 'Deep Range · Three-Point · White Snipe Laser',
+    perkSummary: '+1 bonus point on 3-Pointers, Super Shoot & White Snipe Laser (4 PTS).',
+    specialMoveId: 'SNIPE_LASER_THREE',
+    specialMoveLabel: 'White Snipe Laser',
+    jerseyColor: '#E2E8F0',
+    accentColor: '#0EA5E9',
+    auraColor: '#38BDF8',
+    extraTimeSeconds: 0,
+    defenderContestPenalty: 0.05,
+    shooterBonusPoints: 1,
+  },
+  FOODIE: {
+    id: 'FOODIE',
+    name: 'Foodie',
+    role: 'Heavyweight Eater',
+    specialty: 'Too Fat for Baldy · Eat the Ball · Food Tower Fart Jet',
+    perkSummary:
+      'Too fat for Baldy to kick! Cuts AI accuracy by 25% & eats the ball or a giant Food Tower to fart-fly into the air (3 PTS)!',
+    specialMoveId: 'FOODIE_EAT_BALL',
+    specialMoveLabel: 'Eat the Ball & Food Tower',
+    jerseyColor: '#DB2777',
+    accentColor: '#FBBF24',
+    auraColor: '#F472B6',
+    extraTimeSeconds: 0,
+    defenderContestPenalty: 0.25,
+    shooterBonusPoints: 0,
+  },
+  RETIRED_SAMURAI: {
+    id: 'RETIRED_SAMURAI',
+    name: 'Retired Samurai',
+    role: 'Blade Master',
+    specialty: 'Katana Precision · Slice the Ball · Iaido Dash',
+    perkSummary:
+      '+1s math focus & slices the basketball clean in half with a katana so both halves score (4 PTS)!',
+    specialMoveId: 'SAMURAI_SLICE_BALL',
+    specialMoveLabel: 'Slice the Ball',
+    jerseyColor: '#134E4A',
+    accentColor: '#FBBF24',
+    auraColor: '#2DD4BF',
+    extraTimeSeconds: 1,
+    defenderContestPenalty: 0.12,
+    shooterBonusPoints: 0,
+  },
+};
+
+export const MAESTRO_LIST: MaestroDefinition[] = [
+  MAESTRO_CLASSES.BEHIND_SHADOW,
+  MAESTRO_CLASSES.CHARGING_BULL,
+  MAESTRO_CLASSES.WHITE_SNIPE,
+  MAESTRO_CLASSES.FOODIE,
+  MAESTRO_CLASSES.RETIRED_SAMURAI,
+];
+
+export interface TeamStats {
+  score: number;
+  questionsAttempted: number;
+  questionsCorrect: number;
+  shotsMade: number;
+  threePointersMade: number;
+  dunksMade: number;
+  freeThrowsMade: number;
+  superShootsMade: number;
+  stealsMade: number;
+  blocksMade: number;
+  currentStreak: number;
+  bestStreak: number;
+}
+
+export interface CourtAnimationEvent {
+  id: number;
+  actor: PlayerTeam;
+  maestroClass: MaestroClass;
+  move: MoveType;
+  success: boolean;
+  pointsScored: number;
+  foulAwarded?: boolean;
+  injuredActor?: PlayerTeam | null;
+  injuredLabel?: string;
+  ankleBrokenActor?: PlayerTeam | null;
+  baldyKickedActor?: PlayerTeam | null;
+  baldyBouncedActor?: PlayerTeam | null;
+  meteorInjuredActor?: PlayerTeam | null;
+  coachCalled?: boolean;
+  courtAdvantage?: number;
+  isReplay?: boolean;
+  bannerText: string;
+  bannerTone: 'success' | 'error' | 'info' | 'super';
+}
+
+export const DIFFICULTY_CONFIG: Record<
+  Difficulty,
+  {
+    label: string;
+    timeSeconds: number;
+    operations: string;
+    numberRange: string;
+    aiAccuracy: number;
+    description: string;
+  }
+> = {
+  EASY: {
+    label: 'Easy',
+    timeSeconds: 15,
+    operations: 'Addition & Subtraction',
+    numberRange: 'Numbers 1 to 20',
+    aiAccuracy: 0.48,
+    description: 'Great for warming up with quick addition and subtraction.',
+  },
+  MEDIUM: {
+    label: 'Medium',
+    timeSeconds: 12,
+    operations: 'Addition, Subtraction & Multiplication',
+    numberRange: 'Numbers 1 to 100',
+    aiAccuracy: 0.65,
+    description: 'Balanced arcade challenge adding times tables up to 100.',
+  },
+  HARD: {
+    label: 'Hard',
+    timeSeconds: 8,
+    operations: 'All 4 Operations (+, −, ×, ÷)',
+    numberRange: 'Larger multi-digit numbers',
+    aiAccuracy: 0.82,
+    description: 'Fast shot-clock pressure with division and big numbers.',
+  },
+};
+
+export const MOVES: MoveDefinition[] = [
+  {
+    id: 'SUPER_SHOOT',
+    label: 'Shinano Super Shoot',
+    shortDesc: 'Blazing meteor arc signature shot',
+    pointsLabel: '3 PTS',
+    points: 3,
+    category: 'SUPER',
+  },
+  {
+    id: 'HUSS_HUSS_HUSS',
+    label: 'Huss Huss Huss',
+    shortDesc: '3-question 17s blitz · Breaks opponent ankles + 3 PTS',
+    pointsLabel: '3 PTS · 3Q/17s',
+    points: 3,
+    category: 'SUPER',
+  },
+  {
+    id: 'SHOOT',
+    label: 'Shoot',
+    shortDesc: 'Mid-range jump shot',
+    pointsLabel: '2 PTS',
+    points: 2,
+    category: 'SCORING',
+  },
+  {
+    id: 'THREE_POINT',
+    label: 'Three-Point Shot',
+    shortDesc: 'Deep arc from outside the line',
+    pointsLabel: '3 PTS',
+    points: 3,
+    category: 'SCORING',
+  },
+  {
+    id: 'LAYUP',
+    label: 'Layup',
+    shortDesc: 'Drive close & bank off the glass',
+    pointsLabel: '2 PTS',
+    points: 2,
+    category: 'SCORING',
+  },
+  {
+    id: 'DUNK',
+    label: 'Dunk',
+    shortDesc: 'Explosive rim-rocking slam',
+    pointsLabel: '2 PTS',
+    points: 2,
+    category: 'SCORING',
+  },
+  {
+    id: 'DRIBBLE',
+    label: 'Dribble',
+    shortDesc: 'Cross up defender & advance',
+    pointsLabel: 'ADVANCE',
+    points: 0,
+    category: 'TACTICAL',
+  },
+  {
+    id: 'PASS',
+    label: 'Pass',
+    shortDesc: 'Dish to open teammate in lane',
+    pointsLabel: 'ASSIST',
+    points: 0,
+    category: 'TACTICAL',
+  },
+  {
+    id: 'STEAL',
+    label: 'Steal',
+    shortDesc: 'Strip ball & win possession',
+    pointsLabel: 'TAKEOVER',
+    points: 0,
+    category: 'DEFENSE',
+  },
+  {
+    id: 'BLOCK',
+    label: 'Block',
+    shortDesc: 'Swat opponent shot out of mid-air',
+    pointsLabel: 'REJECT',
+    points: 0,
+    category: 'DEFENSE',
+  },
+];
+
+export const MAESTRO_SPECIAL_MOVES: Record<MaestroClass, MoveDefinition> = {
+  BEHIND_SHADOW: {
+    id: 'SHADOW_PHANTOM',
+    label: 'Shadow Phantom',
+    shortDesc: 'Decoy clone step & phantom fadeaway',
+    pointsLabel: '3 PTS',
+    points: 3,
+    category: 'CLASS_SPECIAL',
+  },
+  CHARGING_BULL: {
+    id: 'BULL_METEOR_DUNK',
+    label: 'Bull Meteor Dunk',
+    shortDesc: 'Spawns a falling meteor that explodes & injures nearby players',
+    pointsLabel: '3 PTS + BLAST',
+    points: 3,
+    category: 'CLASS_SPECIAL',
+  },
+  WHITE_SNIPE: {
+    id: 'SNIPE_LASER_THREE',
+    label: 'White Snipe Laser',
+    shortDesc: 'Laser crosshair lock & hypersonic arc',
+    pointsLabel: '3 PTS',
+    points: 3,
+    category: 'CLASS_SPECIAL',
+  },
+  FOODIE: {
+    id: 'FOODIE_EAT_BALL',
+    label: 'Eat the Ball',
+    shortDesc: 'Swallows the basketball whole & burp-blasts it into the hoop!',
+    pointsLabel: '3 PTS · CHOMP',
+    points: 3,
+    category: 'CLASS_SPECIAL',
+  },
+  RETIRED_SAMURAI: {
+    id: 'SAMURAI_SLICE_BALL',
+    label: 'Slice the Ball',
+    shortDesc: 'Unsheathes a katana to cut the ball in half—both halves swish in!',
+    pointsLabel: '4 PTS · 2 HALVES',
+    points: 4,
+    category: 'CLASS_SPECIAL',
+  },
+};
+
+export const FOODIE_TOWER_MOVE: MoveDefinition = {
+  id: 'FOODIE_FOOD_TOWER',
+  label: 'Food Tower Fart Jet',
+  shortDesc: 'Builds a giant tower of food, eats it all & rockets into the air by fart!',
+  pointsLabel: '3 PTS · FART JET',
+  points: 3,
+  category: 'CLASS_SPECIAL',
+};
+
+export const RECOVER_MOVE: MoveDefinition = {
+  id: 'RECOVER',
+  label: 'Trainer Recovery',
+  shortDesc: 'Ice & stretch to heal injury + advance',
+  pointsLabel: 'HEAL',
+  points: 0,
+  category: 'TACTICAL',
+};
+
+export function getMoveDefinition(moveId: MoveType): MoveDefinition | undefined {
+  if (moveId === 'RECOVER') return RECOVER_MOVE;
+  if (moveId === 'FOODIE_FOOD_TOWER') return FOODIE_TOWER_MOVE;
+  return (
+    MOVES.find((m) => m.id === moveId) ??
+    Object.values(MAESTRO_SPECIAL_MOVES).find((m) => m.id === moveId)
+  );
+}
