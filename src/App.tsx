@@ -98,12 +98,14 @@ export default function App() {
   const [player2Name, setPlayer2Name] = useState<string>('Player 2');
   const [player1Maestro, setPlayer1Maestro] = useState<MaestroClass>('WHITE_SNIPE');
   const [opponentMaestro, setOpponentMaestro] = useState<MaestroClass>('CHARGING_BULL');
+  const [teammateMaestro, setTeammateMaestro] = useState<MaestroClass>('BEHIND_SHADOW');
 
   const safeP1Name = player1Name.trim() || 'Shinano';
   const safeP2Name = player2Name.trim() || 'Player 2';
 
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [musicMuted, setMusicMuted] = useState(false);
   const [coachDollars, setCoachDollars] = useState<number>(() => {
     try {
       const saved = window.localStorage.getItem('shinano_coach_sachio_dollars');
@@ -276,6 +278,46 @@ export default function App() {
     return () => clearPendingTimeout();
   }, [clearPendingTimeout]);
 
+  // Unlock Web Audio cleanly on first user interaction anywhere in the app
+  useEffect(() => {
+    const unlockOnGesture = () => {
+      sound.unlock();
+    };
+    window.addEventListener('pointerdown', unlockOnGesture, { passive: true });
+    window.addEventListener('keydown', unlockOnGesture, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnGesture);
+      window.removeEventListener('keydown', unlockOnGesture);
+    };
+  }, []);
+
+  // Dynamically shift arena soundtrack intensity with screen, clock, rage & replay state
+  useEffect(() => {
+    if (screen === 'INTRO') return; // IntroSequence controls INTRO anthem directly
+    if (screen === 'GAME_OVER') {
+      sound.setMusicScene('OFF');
+      return;
+    }
+    if (screen === 'MAIN_MENU' || screen === 'CHOOSE_MODE' || screen === 'CHOOSE_DIFFICULTY') {
+      sound.setMusicScene('MENU');
+      return;
+    }
+    // GAMEPLAY
+    if (paused) {
+      sound.setMusicScene('OFF');
+    } else if (turnPhase === 'REPLAY') {
+      sound.setMusicScene('REPLAY');
+    } else if (
+      turnPhase === 'BALDY_BATTLE' ||
+      Boolean(animationEvent?.rageRedScreen) ||
+      timeLeftSeconds <= 20
+    ) {
+      sound.setMusicScene('CLUTCH');
+    } else {
+      sound.setMusicScene('NORMAL');
+    }
+  }, [screen, paused, turnPhase, timeLeftSeconds, animationEvent]);
+
   // Award Coach Sachio $1 payout & play trophy ceremony audio on match victory
   useEffect(() => {
     if (screen !== 'GAME_OVER' || victoryAwardedRef.current) return;
@@ -446,6 +488,8 @@ export default function App() {
           sound.playSamuraiSlice();
         } else if (replayData.move === 'ALIEN_BACKUP_UFO') {
           sound.playUfoShot();
+        } else if (replayData.move === 'GOAT_CHEM_CROSS') {
+          sound.playGoatChemCross();
         } else {
           sound.playSwish();
         }
@@ -645,6 +689,8 @@ export default function App() {
           sound.playAlienBaldyBeamDunk();
         } else if (chosenMove === 'ALIEN_CARO_KANN_DESTROYER') {
           sound.playCaroKannDestroyer();
+        } else if (chosenMove === 'GOAT_CHEM_CROSS') {
+          sound.playGoatChemCross();
         } else if (chosenMove === 'CHAINSAW_DASH_SAW') {
           sound.playChainsawDashSaw();
         } else if (chosenMove === 'CHAINSAW_TIME_OUT') {
@@ -881,6 +927,8 @@ export default function App() {
           sound.playAlienBaldyBeamDunk();
         } else if (selectedMove === 'ALIEN_CARO_KANN_DESTROYER') {
           sound.playCaroKannDestroyer();
+        } else if (selectedMove === 'GOAT_CHEM_CROSS') {
+          sound.playGoatChemCross();
         } else if (selectedMove === 'BLOCK') {
           sound.playBlock();
         } else if (selectedMove === 'DUNK') {
@@ -1729,8 +1777,15 @@ export default function App() {
 
   const handleToggleMute = () => {
     const next = !muted;
-    sound.muted = next;
+    sound.setMuted(next);
     setMuted(next);
+  };
+
+  const handleToggleMusic = () => {
+    sound.unlock();
+    const next = !musicMuted;
+    sound.setMusicMuted(next);
+    setMusicMuted(next);
   };
 
   if (screen === 'INTRO') {
@@ -1881,7 +1936,9 @@ export default function App() {
         player1Injury={p1Injury}
         opponentInjury={oppInjury}
         muted={muted}
+        musicMuted={musicMuted}
         onToggleMute={handleToggleMute}
+        onToggleMusic={handleToggleMusic}
         onPause={() => {
           sound.playClick();
           if (turnPhase === 'REPLAY') {
@@ -2022,6 +2079,12 @@ export default function App() {
           player2Name={safeP2Name}
           player1Maestro={player1Maestro}
           opponentMaestro={opponentMaestro}
+          teammateMaestro={teammateMaestro}
+          onChangeTeammateMaestro={(m) => {
+            sound.unlock();
+            sound.playMaestroCue(m);
+            setTeammateMaestro(m);
+          }}
           player1Injury={p1Injury}
           opponentInjury={oppInjury}
           coachDirective={

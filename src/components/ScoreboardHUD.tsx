@@ -1,5 +1,5 @@
 import React from 'react';
-import { HeartPulse, Pause, Volume2, VolumeX } from 'lucide-react';
+import { HeartPulse, Music, Pause, Volume2, VolumeX } from 'lucide-react';
 import {
   Difficulty,
   DIFFICULTY_CONFIG,
@@ -24,7 +24,9 @@ interface ScoreboardHUDProps {
   player1Injury: InjuryState | null;
   opponentInjury: InjuryState | null;
   muted: boolean;
+  musicMuted: boolean;
   onToggleMute: () => void;
+  onToggleMusic: () => void;
   onPause: () => void;
 }
 
@@ -48,7 +50,9 @@ export const ScoreboardHUD: React.FC<ScoreboardHUDProps> = ({
   player1Injury,
   opponentInjury,
   muted,
+  musicMuted,
   onToggleMute,
+  onToggleMusic,
   onPause,
 }) => {
   const modeLabel =
@@ -163,9 +167,29 @@ export const ScoreboardHUD: React.FC<ScoreboardHUDProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={onToggleMusic}
+            aria-label={musicMuted ? 'Unmute background music' : 'Mute background music'}
+            title={musicMuted ? 'Music Off' : 'Music On'}
+            className={`relative inline-flex h-10 w-10 items-center justify-center rounded-lg border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${
+              musicMuted || muted
+                ? 'border-slate-700 bg-slate-800/60 text-slate-500 hover:bg-slate-700'
+                : 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
+            }`}
+          >
+            <Music className="h-4 w-4" />
+            {(musicMuted || muted) && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute h-[2px] w-5 rotate-45 bg-slate-400"
+              />
+            )}
+          </button>
+          <button
+            type="button"
             onClick={onToggleMute}
             aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+            title={muted ? 'Sound Off' : 'Sound On'}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-700 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
           >
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
