@@ -9,8 +9,10 @@ import {
   buildHoop,
   buildRealisticPlayerRig,
   buildTrophyProp,
+  setRigChainsawDasher,
   setRigHeavyFoodie,
   setRigSamurai,
+  setRigTallAlien,
   updateHoopShotClock,
   updatePlayerNameTag,
 } from '../utils/courtModels';
@@ -138,6 +140,8 @@ export const VictoryStage3D: React.FC<VictoryStage3DProps> = ({
     );
     setRigHeavyFoodie(champRig, winnerMaestro === 'FOODIE', 1.0);
     setRigSamurai(champRig, winnerMaestro === 'RETIRED_SAMURAI', false);
+    setRigTallAlien(champRig, winnerMaestro === 'TALL_ALIEN');
+    setRigChainsawDasher(champRig, winnerMaestro === 'CHAINSAW_DASHER');
     scene.add(champRig.root, sachioRig.root);
 
     updatePlayerNameTag(champRig, winnerName, `CHAMPION · ${mDef.name}`, '#fbbf24');

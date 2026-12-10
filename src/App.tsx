@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Court3D } from './components/Court3D';
+import { BaldyBattlePanel } from './components/BaldyBattlePanel';
+import {
+  BaldyBattleVisualState,
+  Court3D,
+  UfoFlightStatus,
+  UfoInputState,
+} from './components/Court3D';
 import { IntroSequence } from './components/IntroSequence';
 import { MathModalPanel } from './components/MathModalPanel';
 import { MoveSelector } from './components/MoveSelector';
@@ -11,6 +17,7 @@ import {
   ModeSelectScreen,
   PauseModal,
 } from './components/Screens';
+import { UfoControlPanel } from './components/UfoControlPanel';
 import {
   CoachDirective,
   CourtAnimationEvent,
@@ -149,12 +156,44 @@ export default function App() {
     pointsScored: number;
     grantFreeThrow: boolean;
     courtAdvantage: number;
+    timeOutVariant?: 'HALF_COURT_SHOT' | 'THROW_AT_BALDY';
+    rageRedScreen?: boolean;
     bannerText: string;
     bannerTone: 'success' | 'error' | 'info' | 'super';
   } | null>(null);
   const [lastPlayNote, setLastPlayNote] = useState<string>(
     'Tip-off ready! Choose a basketball move to start.'
   );
+  const [ufoPilotActor, setUfoPilotActor] = useState<PlayerTeam | null>(null);
+  const [ufoStatus, setUfoStatus] = useState<UfoFlightStatus>({
+    hasBall: false,
+    inStealRange: false,
+    inShootRange: false,
+    shotFlying: false,
+  });
+  const ufoInputRef = useRef<UfoInputState>({
+    forward: false,
+    backward: false,
+    left: false,
+    right: false,
+    ascend: false,
+    descend: false,
+    actionSeq: 0,
+  });
+
+  const [timeOutUseCount, setTimeOutUseCount] = useState<number>(0);
+  const [baldyBattle, setBaldyBattle] = useState<{
+    actor: PlayerTeam;
+    actorLabel: string;
+    actorMaestro: MaestroClass;
+    powerMeter: number;
+    timeLeft: number;
+    tapCount: number;
+    strikePulseSeq: number;
+    cloneCount: number;
+    courtAdvantage: number;
+  } | null>(null);
+  const baldyBattleResolvedRef = useRef<boolean>(false);
 
   const eventCounterRef = useRef<number>(1);
   const pendingTimeoutRef = useRef<number | null>(null);
@@ -209,6 +248,19 @@ export default function App() {
       setFeedbackState(null);
       setAnimationEvent(null);
       setActiveReplay(null);
+      setUfoPilotActor(null);
+      setTimeOutUseCount(0);
+      setBaldyBattle(null);
+      baldyBattleResolvedRef.current = false;
+      ufoInputRef.current = {
+        forward: false,
+        backward: false,
+        left: false,
+        right: false,
+        ascend: false,
+        descend: false,
+        actionSeq: 0,
+      };
       setPaused(false);
       rotateOpponentMaestro();
       refreshCoachCall(false);
@@ -248,9 +300,17 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [screen, gameMode, p1Stats.score, oppStats.score]);
 
-  // Match countdown clock (pauses during Replay or Pause modal)
+  // Match countdown clock (pauses during Replay, UFO Piloting, Baldy Battle, or Pause modal)
   useEffect(() => {
-    if (screen !== 'GAMEPLAY' || paused || turnPhase === 'REPLAY') return;
+    if (
+      screen !== 'GAMEPLAY' ||
+      paused ||
+      turnPhase === 'REPLAY' ||
+      turnPhase === 'UFO_PILOT' ||
+      turnPhase === 'BALDY_BATTLE'
+    ) {
+      return;
+    }
     const id = window.setInterval(() => {
       setTimeLeftSeconds((prev) => {
         if (prev <= 1) {
@@ -319,6 +379,9 @@ export default function App() {
         pointsScored: replayData.pointsScored,
         foulAwarded: replayData.grantFreeThrow,
         courtAdvantage: replayData.courtAdvantage,
+        timeOutVariant: replayData.timeOutVariant,
+        rageRedScreen: replayData.rageRedScreen,
+        baldyBattleMad: false,
         isReplay: true,
         bannerText: `REPLAY · ${replayData.bannerText}`,
         bannerTone: replayData.bannerTone,
@@ -332,18 +395,48 @@ export default function App() {
         replayData.move === 'SNIPE_LASER_THREE' ||
         replayData.move === 'FOODIE_EAT_BALL' ||
         replayData.move === 'FOODIE_FOOD_TOWER' ||
-        replayData.move === 'SAMURAI_SLICE_BALL';
+        replayData.move === 'SAMURAI_SLICE_BALL' ||
+        replayData.move === 'ALIEN_BACKUP_UFO' ||
+        replayData.move === 'ALIEN_BALDY_DUNK' ||
+        replayData.move === 'ALIEN_CARO_KANN_DESTROYER' ||
+        replayData.move === 'CHAINSAW_DASH_SAW' ||
+        replayData.move === 'CHAINSAW_TIME_OUT';
+
+      if (replayData.move === 'ALIEN_BACKUP_UFO') {
+        sound.playUfoSummon();
+      } else if (replayData.move === 'CHAINSAW_DASH_SAW') {
+        sound.playChainsawDashSaw();
+      } else if (replayData.move === 'CHAINSAW_TIME_OUT') {
+        if (replayData.timeOutVariant === 'THROW_AT_BALDY') {
+          sound.playTimeOutThrowAtBaldy();
+        } else {
+          sound.playTimeOutRageHalfCourt();
+        }
+      } else if (replayData.move === 'ALIEN_BALDY_DUNK') {
+        sound.playAlienBaldyBeamDunk();
+      } else if (replayData.move === 'ALIEN_CARO_KANN_DESTROYER') {
+        sound.playCaroKannDestroyer();
+      }
 
       const impactDelay =
         replayData.move === 'BULL_METEOR_DUNK' || replayData.move === 'DUNK'
           ? 1620
-          : replayData.move === 'FOODIE_FOOD_TOWER'
+          : replayData.move === 'FOODIE_FOOD_TOWER' ||
+              replayData.move === 'ALIEN_BALDY_DUNK' ||
+              replayData.move === 'ALIEN_CARO_KANN_DESTROYER' ||
+              replayData.move === 'CHAINSAW_TIME_OUT'
             ? 2000
-            : isSpecialMove
-              ? 1850
-              : 1680;
+            : replayData.move === 'ALIEN_BACKUP_UFO'
+              ? 1550
+              : isSpecialMove
+                ? 1850
+                : 1680;
       replayAudioTimeoutRef.current = window.setTimeout(() => {
-        if (replayData.move === 'DUNK' || replayData.move === 'BULL_METEOR_DUNK') {
+        if (
+          replayData.move === 'DUNK' ||
+          replayData.move === 'BULL_METEOR_DUNK' ||
+          replayData.move === 'ALIEN_BALDY_DUNK'
+        ) {
           sound.playDunk();
         } else if (replayData.move === 'FOODIE_EAT_BALL') {
           sound.playFoodieEatBall();
@@ -351,15 +444,22 @@ export default function App() {
           sound.playFoodTowerFartLaunch();
         } else if (replayData.move === 'SAMURAI_SLICE_BALL') {
           sound.playSamuraiSlice();
+        } else if (replayData.move === 'ALIEN_BACKUP_UFO') {
+          sound.playUfoShot();
         } else {
           sound.playSwish();
         }
       }, impactDelay);
 
       const replayTotalMs =
-        replayData.move === 'FOODIE_FOOD_TOWER'
+        replayData.move === 'FOODIE_FOOD_TOWER' ||
+        replayData.move === 'ALIEN_BALDY_DUNK' ||
+        replayData.move === 'ALIEN_CARO_KANN_DESTROYER' ||
+        replayData.move === 'CHAINSAW_TIME_OUT'
           ? 3100
-          : replayData.move === 'SAMURAI_SLICE_BALL'
+          : replayData.move === 'SAMURAI_SLICE_BALL' ||
+              replayData.move === 'ALIEN_BACKUP_UFO' ||
+              replayData.move === 'CHAINSAW_DASH_SAW'
             ? 2950
             : isSpecialMove
               ? 2850
@@ -439,6 +539,10 @@ export default function App() {
           : ['FOODIE_EAT_BALL', 'FOODIE_FOOD_TOWER', 'DUNK', 'SHOOT'];
       } else if (opponentMaestro === 'RETIRED_SAMURAI') {
         aiMoves = ['SAMURAI_SLICE_BALL', 'THREE_POINT', 'SHOOT', 'LAYUP'];
+      } else if (opponentMaestro === 'TALL_ALIEN') {
+        aiMoves = ['ALIEN_CARO_KANN_DESTROYER', 'ALIEN_BACKUP_UFO', 'ALIEN_BALDY_DUNK', 'DUNK'];
+      } else if (opponentMaestro === 'CHAINSAW_DASHER') {
+        aiMoves = ['CHAINSAW_DASH_SAW', 'CHAINSAW_TIME_OUT', 'DUNK', 'THREE_POINT'];
       } else {
         aiMoves = ['SHOOT', 'SHADOW_PHANTOM', 'LAYUP', 'THREE_POINT'];
       }
@@ -461,9 +565,20 @@ export default function App() {
         chosenMove === 'BULL_METEOR_DUNK' ||
         chosenMove === 'SNIPE_LASER_THREE' ||
         chosenMove === 'FOODIE_EAT_BALL' ||
-        chosenMove === 'FOODIE_FOOD_TOWER';
+        chosenMove === 'FOODIE_FOOD_TOWER' ||
+        chosenMove === 'ALIEN_BACKUP_UFO' ||
+        chosenMove === 'ALIEN_BALDY_DUNK' ||
+        chosenMove === 'ALIEN_CARO_KANN_DESTROYER' ||
+        chosenMove === 'CHAINSAW_DASH_SAW' ||
+        chosenMove === 'CHAINSAW_TIME_OUT';
       const pts = chosenMove === 'SAMURAI_SLICE_BALL' ? 4 : is3OrSpecial ? 3 : 2;
       const moveName = getMoveDefinition(chosenMove)?.label ?? 'Shot';
+      const aiTimeOutVariant: 'HALF_COURT_SHOT' | 'THROW_AT_BALDY' | undefined =
+        chosenMove === 'CHAINSAW_TIME_OUT'
+          ? Math.random() < 0.5
+            ? 'HALF_COURT_SHOT'
+            : 'THROW_AT_BALDY'
+          : undefined;
 
       const newAiInjury = rollInjuryForMove(chosenMove, aiScores, Boolean(oppInjury));
       if (newAiInjury) {
@@ -499,6 +614,9 @@ export default function App() {
         move: chosenMove,
         success: aiScores,
         pointsScored: aiScores ? pts : 0,
+        timeOutVariant: aiTimeOutVariant,
+        baldyBattleMad: false,
+        rageRedScreen: chosenMove === 'CHAINSAW_TIME_OUT' && aiScores,
         injuredActor: aiMeteorInjuredP1 ? 'PLAYER_1' : newAiInjury ? 'AI' : null,
         injuredLabel: aiMeteorInjuredP1 ? INJURY_CATALOG.METEOR_BLAST.label : newAiInjury?.label,
         meteorInjuredActor: aiMeteorInjuredP1 ? 'PLAYER_1' : null,
@@ -520,7 +638,22 @@ export default function App() {
         else if (chosenMove === 'FOODIE_EAT_BALL') sound.playFoodieEatBall();
         else if (chosenMove === 'FOODIE_FOOD_TOWER') sound.playFoodTowerFartLaunch();
         else if (chosenMove === 'SAMURAI_SLICE_BALL') sound.playSamuraiSlice();
-        else if (chosenMove === 'DUNK') sound.playDunk();
+        else if (chosenMove === 'ALIEN_BACKUP_UFO') {
+          sound.playUfoSummon();
+          secondaryTimeoutRef.current = window.setTimeout(() => sound.playUfoShot(), 1100);
+        } else if (chosenMove === 'ALIEN_BALDY_DUNK') {
+          sound.playAlienBaldyBeamDunk();
+        } else if (chosenMove === 'ALIEN_CARO_KANN_DESTROYER') {
+          sound.playCaroKannDestroyer();
+        } else if (chosenMove === 'CHAINSAW_DASH_SAW') {
+          sound.playChainsawDashSaw();
+        } else if (chosenMove === 'CHAINSAW_TIME_OUT') {
+          if (aiTimeOutVariant === 'THROW_AT_BALDY') {
+            sound.playTimeOutThrowAtBaldy();
+          } else {
+            sound.playTimeOutRageHalfCourt();
+          }
+        } else if (chosenMove === 'DUNK') sound.playDunk();
         else if (chosenMove === 'THREE_POINT') sound.playThreePoint();
         else if (chosenMove === 'LAYUP') sound.playLayup();
         else sound.playShoot();
@@ -532,7 +665,12 @@ export default function App() {
           chosenMove === 'SNIPE_LASER_THREE' ||
           chosenMove === 'FOODIE_EAT_BALL' ||
           chosenMove === 'FOODIE_FOOD_TOWER' ||
-          chosenMove === 'SAMURAI_SLICE_BALL';
+          chosenMove === 'SAMURAI_SLICE_BALL' ||
+          chosenMove === 'ALIEN_BACKUP_UFO' ||
+          chosenMove === 'ALIEN_BALDY_DUNK' ||
+          chosenMove === 'ALIEN_CARO_KANN_DESTROYER' ||
+          chosenMove === 'CHAINSAW_DASH_SAW' ||
+          chosenMove === 'CHAINSAW_TIME_OUT';
 
         setOppStats((prev) => ({
           ...prev,
@@ -547,7 +685,9 @@ export default function App() {
             ? `${oppDef.name} dropped a Meteor (+${pts} pts) & the explosion injured ${safeP1Name}!`
             : newAiInjury
               ? `${oppDef.name} scored (+${pts} pts) but suffered ${newAiInjury.label}!`
-              : `${oppDef.name} hit a ${moveName} (+${pts} pts). ${safeP1Name}'s ball!`
+              : chosenMove === 'ALIEN_CARO_KANN_DESTROYER'
+                ? `${oppDef.name} yelled "MY GAMBIT! MY LEGACY!" and destroyed the ball for +${pts} pts!`
+                : `${oppDef.name} hit a ${moveName} (+${pts} pts). ${safeP1Name}'s ball!`
         );
       } else {
         sound.playMoveFail();
@@ -565,7 +705,7 @@ export default function App() {
         rotateOpponentMaestro();
         refreshCoachCall(Boolean(aiMeteorInjuredP1 || p1Injury));
         setTurnPhase('SELECT_MOVE');
-      }, chosenMove === 'FOODIE_FOOD_TOWER' ? 2250 : chosenMove === 'BULL_METEOR_DUNK' || chosenMove === 'SAMURAI_SLICE_BALL' ? 2050 : chosenMove === 'FOODIE_EAT_BALL' ? 1950 : 1550);
+      }, chosenMove === 'CHAINSAW_TIME_OUT' ? (aiTimeOutVariant === 'THROW_AT_BALDY' ? 2450 : 2250) : chosenMove === 'FOODIE_FOOD_TOWER' ? 2250 : chosenMove === 'BULL_METEOR_DUNK' || chosenMove === 'SAMURAI_SLICE_BALL' || chosenMove === 'ALIEN_BACKUP_UFO' || chosenMove === 'ALIEN_BALDY_DUNK' || chosenMove === 'ALIEN_CARO_KANN_DESTROYER' ? 2150 : chosenMove === 'FOODIE_EAT_BALL' || chosenMove === 'CHAINSAW_DASH_SAW' ? 1950 : 1550);
     }, 550);
   }, [
     clearPendingTimeout,
@@ -622,13 +762,47 @@ export default function App() {
           return;
         }
 
-        const message = 'CORRECT! GREAT JOB!';
+        const message =
+          selectedMove === 'ALIEN_BACKUP_UFO'
+            ? 'UFO SUMMONED! TAKE THE FLIGHT CONTROLS!'
+            : 'CORRECT! GREAT JOB!';
         setFeedbackState({
           answered: true,
           chosenAnswer,
           isCorrect: true,
           message,
         });
+
+        // Tall Alien Back Up launches interactive UFO flight mission!
+        if (selectedMove === 'ALIEN_BACKUP_UFO') {
+          sound.playUfoSummon();
+          secondaryTimeoutRef.current = window.setTimeout(() => {
+            setFeedbackState(null);
+            setCurrentQuestion(null);
+            ufoInputRef.current = {
+              forward: false,
+              backward: false,
+              left: false,
+              right: false,
+              ascend: false,
+              descend: false,
+              actionSeq: 0,
+            };
+            setUfoStatus({
+              hasBall: false,
+              inStealRange: false,
+              inShootRange: false,
+              shotFlying: false,
+            });
+            setPossession(activeActor);
+            setUfoPilotActor(activeActor);
+            setLastPlayNote(
+              `${actorLabel} summoned the Alien Spaceship! Fly over the ball to steal it, then shoot into the net!`
+            );
+            setTurnPhase('UFO_PILOT');
+          }, 420);
+          return;
+        }
 
         const moveDef = getMoveDefinition(selectedMove);
         const sniperBonus =
@@ -640,9 +814,37 @@ export default function App() {
             ? MAESTRO_CLASSES.WHITE_SNIPE.shooterBonusPoints
             : 0;
 
+        let nextTimeOutCount = timeOutUseCount;
+        if (selectedMove === 'CHAINSAW_TIME_OUT') {
+          nextTimeOutCount = timeOutUseCount + 1;
+          setTimeOutUseCount(nextTimeOutCount);
+        }
+        const overusedTimeOut = selectedMove === 'CHAINSAW_TIME_OUT' && nextTimeOutCount >= 2;
+        const baldyCloneCount = overusedTimeOut ? Math.min(3, nextTimeOutCount - 1) : 0;
+
+        const timeOutVariant: 'HALF_COURT_SHOT' | 'THROW_AT_BALDY' | undefined =
+          selectedMove === 'CHAINSAW_TIME_OUT'
+            ? overusedTimeOut
+              ? 'THROW_AT_BALDY'
+              : Math.random() < 0.5
+                ? 'HALF_COURT_SHOT'
+                : 'THROW_AT_BALDY'
+            : undefined;
+        const timeOutBaldyMad =
+          selectedMove === 'CHAINSAW_TIME_OUT' && timeOutVariant === 'THROW_AT_BALDY'
+            ? overusedTimeOut
+              ? true
+              : Math.random() < 0.5
+            : false;
+
         const basePoints =
           selectedMove === 'FREE_THROW' ? 1 : moveDef ? moveDef.points : 0;
-        const pointsScored = basePoints > 0 ? basePoints + sniperBonus : 0;
+        const pointsScored =
+          selectedMove === 'CHAINSAW_TIME_OUT' && timeOutBaldyMad
+            ? 0
+            : basePoints > 0
+              ? basePoints + sniperBonus
+              : 0;
 
         if (selectedMove === 'RECOVER') {
           sound.playRecover();
@@ -662,6 +864,23 @@ export default function App() {
           sound.playFoodTowerFartLaunch();
         } else if (selectedMove === 'SAMURAI_SLICE_BALL') {
           sound.playSamuraiSlice();
+        } else if (selectedMove === 'CHAINSAW_DASH_SAW') {
+          sound.playChainsawDashSaw();
+        } else if (selectedMove === 'CHAINSAW_TIME_OUT') {
+          if (timeOutVariant === 'THROW_AT_BALDY') {
+            sound.playTimeOutThrowAtBaldy();
+            if (baldyCloneCount > 0) {
+              secondaryTimeoutRef.current = window.setTimeout(() => {
+                sound.playBaldyCloneSummon();
+              }, 1550);
+            }
+          } else {
+            sound.playTimeOutRageHalfCourt();
+          }
+        } else if (selectedMove === 'ALIEN_BALDY_DUNK') {
+          sound.playAlienBaldyBeamDunk();
+        } else if (selectedMove === 'ALIEN_CARO_KANN_DESTROYER') {
+          sound.playCaroKannDestroyer();
         } else if (selectedMove === 'BLOCK') {
           sound.playBlock();
         } else if (selectedMove === 'DUNK') {
@@ -695,9 +914,10 @@ export default function App() {
         const baldyBlockedByFat = obeyedCoach && actorMaestro === 'FOODIE';
         const baldyKicked = obeyedCoach && !baldyBlockedByFat;
 
-        // Huss Huss Huss breaks the defender's ankles; Bull Meteor Dunk blasts nearby players!
+        // Huss Huss Huss breaks ankles; Bull Meteor Dunk blasts nearby; Time Out Throw-at-Baldy slams defender!
         let ankleBroken = false;
         let meteorBlasted = false;
+        let timeOutThrownDef = false;
         if (selectedMove === 'HUSS_HUSS_HUSS') {
           ankleBroken = true;
           const sprain = INJURY_CATALOG.ANKLE_SPRAIN;
@@ -715,6 +935,15 @@ export default function App() {
             label: mInfo.label,
             effectSummary: mInfo.effectSummary,
             turnsRemaining: mInfo.turns,
+          });
+        } else if (selectedMove === 'CHAINSAW_TIME_OUT' && timeOutVariant === 'THROW_AT_BALDY') {
+          timeOutThrownDef = true;
+          const jamInfo = INJURY_CATALOG.SHOULDER_JAM;
+          setDefenderInjury({
+            type: 'SHOULDER_JAM',
+            label: jamInfo.label,
+            effectSummary: jamInfo.effectSummary,
+            turnsRemaining: jamInfo.turns,
           });
         }
 
@@ -795,6 +1024,29 @@ export default function App() {
         } else if (selectedMove === 'SAMURAI_SLICE_BALL') {
           bannerTone = 'super';
           bannerText = `${actorLabel.toUpperCase()} SLICED THE BALL IN HALF! BOTH SCORED +${pointsScored} PTS!`;
+        } else if (selectedMove === 'CHAINSAW_DASH_SAW') {
+          bannerTone = 'super';
+          bannerText = `${actorLabel.toUpperCase()} DASH SAW BACKFLIP! DODGED & SWISHED +${pointsScored} PTS!`;
+        } else if (selectedMove === 'CHAINSAW_TIME_OUT') {
+          if (timeOutVariant === 'HALF_COURT_SHOT') {
+            bannerTone = 'super';
+            bannerText = `TIME OUT!! SCREEN RED — HALF-COURT RAGE SHOT +${pointsScored} PTS!`;
+          } else if (timeOutBaldyMad) {
+            bannerTone = 'error';
+            bannerText =
+              baldyCloneCount > 0
+                ? `TOO MANY TIME OUTS!! BALDY SUMMONED ${baldyCloneCount === 1 ? 'A CLONE' : `${baldyCloneCount} CLONES`} — CLICK FASTER!!`
+                : `TIME OUT!! THREW OPPONENT AT BALDY — BALDY IS MAD!! TAP FAST TO BATTLE!`;
+          } else {
+            bannerTone = 'super';
+            bannerText = `TIME OUT!! DRIBBLED & THREW OPPONENT AT BALDY! +${pointsScored} PTS!`;
+          }
+        } else if (selectedMove === 'ALIEN_BALDY_DUNK') {
+          bannerTone = 'super';
+          bannerText = `BEAM MADE BALDY FURIOUS! BALDY DUNKED IT FOR ${actorLabel.toUpperCase()} (+${pointsScored} PTS)!`;
+        } else if (selectedMove === 'ALIEN_CARO_KANN_DESTROYER') {
+          bannerTone = 'super';
+          bannerText = `MY GAMBIT!! MY LEGACY!! ${actorLabel.toUpperCase()} DESTROYED THE BALL! +${pointsScored} PTS!`;
         } else if (selectedMove === 'BLOCK') {
           bannerTone = 'super';
           bannerText = 'REJECTED! MONSTER BLOCK! POSSESSION WON!';
@@ -837,12 +1089,21 @@ export default function App() {
           success: true,
           pointsScored,
           foulAwarded: grantFreeThrow,
-          injuredActor: newInjury && !baldyKicked ? activeActor : null,
-          injuredLabel: newInjury?.label,
+          injuredActor:
+            timeOutThrownDef
+              ? defenderTarget
+              : newInjury && !baldyKicked
+                ? activeActor
+                : null,
+          injuredLabel: timeOutThrownDef ? INJURY_CATALOG.SHOULDER_JAM.label : newInjury?.label,
           ankleBrokenActor: ankleBroken ? defenderTarget : null,
           baldyKickedActor: baldyKicked ? activeActor : null,
           baldyBouncedActor: baldyBlockedByFat ? activeActor : null,
           meteorInjuredActor: meteorBlasted ? defenderTarget : null,
+          timeOutVariant,
+          baldyBattleMad: timeOutBaldyMad,
+          baldyCloneCount,
+          rageRedScreen: selectedMove === 'CHAINSAW_TIME_OUT',
           coachCalled: obeyedCoach,
           courtAdvantage: advSnapshot,
           bannerText,
@@ -860,7 +1121,11 @@ export default function App() {
           selectedMove === 'SNIPE_LASER_THREE' ||
           selectedMove === 'FOODIE_EAT_BALL' ||
           selectedMove === 'FOODIE_FOOD_TOWER' ||
-          selectedMove === 'SAMURAI_SLICE_BALL';
+          selectedMove === 'SAMURAI_SLICE_BALL' ||
+          selectedMove === 'CHAINSAW_DASH_SAW' ||
+          selectedMove === 'CHAINSAW_TIME_OUT' ||
+          selectedMove === 'ALIEN_BALDY_DUNK' ||
+          selectedMove === 'ALIEN_CARO_KANN_DESTROYER';
 
         if (baldyBlockedByFat) {
           setLastPlayNote(
@@ -872,6 +1137,34 @@ export default function App() {
           );
         } else if (selectedMove === 'RECOVER') {
           setLastPlayNote(`${actorLabel} completed Trainer Recovery and healed their injury!`);
+        } else if (selectedMove === 'CHAINSAW_TIME_OUT') {
+          if (timeOutVariant === 'HALF_COURT_SHOT') {
+            setLastPlayNote(
+              `TIME OUT! The screen turned red with fury — ${actorLabel} blasted a half-court shot for +${pointsScored} pts!`
+            );
+          } else if (timeOutBaldyMad) {
+            setLastPlayNote(
+              baldyCloneCount > 0
+                ? `TIME OUT OVERUSED! Baldy summoned ${baldyCloneCount === 1 ? 'a Clone' : `${baldyCloneCount} Clones`} — click MUCH faster to win!`
+                : `TIME OUT! ${actorLabel} threw the defender at Baldy — and BALDY IS MAD! Mash the button FAST to win!`
+            );
+          } else {
+            setLastPlayNote(
+              `TIME OUT! ${actorLabel} dribbled furiously, hurled the defender into Baldy, and scored +${pointsScored} pts!`
+            );
+          }
+        } else if (selectedMove === 'CHAINSAW_DASH_SAW') {
+          setLastPlayNote(
+            `${actorLabel} revved the Chainsaw, dash-dodged past the defender, and hit a mid-air backflip shot for +${pointsScored} pts!`
+          );
+        } else if (selectedMove === 'ALIEN_CARO_KANN_DESTROYER') {
+          setLastPlayNote(
+            `${actorLabel} yelled "MY GAMBIT!! MY LEGACY!!" and obliterated the basketball into blazing shards for +${pointsScored} pts!`
+          );
+        } else if (selectedMove === 'ALIEN_BALDY_DUNK') {
+          setLastPlayNote(
+            `${actorLabel} shot an alien beam at Baldy—turning him furious so Baldy stormed the court and dunked it for +${pointsScored} pts!`
+          );
         } else if (selectedMove === 'SAMURAI_SLICE_BALL') {
           setLastPlayNote(
             `${actorLabel} unsheathed a katana, sliced the basketball cleanly in half, and swished BOTH halves for +${pointsScored} pts!`
@@ -928,18 +1221,49 @@ export default function App() {
 
         const animWait = obeyedCoach
           ? 3750
-          : selectedMove === 'FOODIE_FOOD_TOWER'
-            ? 2250
-            : selectedMove === 'BULL_METEOR_DUNK' || selectedMove === 'SAMURAI_SLICE_BALL'
-              ? 2050
-              : selectedMove === 'FOODIE_EAT_BALL'
-                ? 1950
-                : isSpecialStat
-                  ? 1750
-                  : 1500;
+          : selectedMove === 'CHAINSAW_TIME_OUT'
+            ? timeOutVariant === 'THROW_AT_BALDY'
+              ? 2450
+              : 2250
+            : selectedMove === 'FOODIE_FOOD_TOWER' ||
+                selectedMove === 'ALIEN_BALDY_DUNK' ||
+                selectedMove === 'ALIEN_CARO_KANN_DESTROYER'
+              ? 2200
+              : selectedMove === 'BULL_METEOR_DUNK' ||
+                  selectedMove === 'SAMURAI_SLICE_BALL' ||
+                  selectedMove === 'CHAINSAW_DASH_SAW'
+                ? 2050
+                : selectedMove === 'FOODIE_EAT_BALL'
+                  ? 1950
+                  : isSpecialStat
+                    ? 1750
+                    : 1500;
         pendingTimeoutRef.current = window.setTimeout(() => {
           setFeedbackState(null);
           setCurrentQuestion(null);
+
+          if (selectedMove === 'CHAINSAW_TIME_OUT' && timeOutBaldyMad) {
+            setAnimationEvent(null);
+            baldyBattleResolvedRef.current = false;
+            setBaldyBattle({
+              actor: activeActor,
+              actorLabel,
+              actorMaestro,
+              powerMeter: baldyCloneCount > 0 ? 44 : 46,
+              timeLeft: 5.5,
+              tapCount: 0,
+              strikePulseSeq: 0,
+              cloneCount: baldyCloneCount,
+              courtAdvantage: advSnapshot,
+            });
+            setLastPlayNote(
+              baldyCloneCount > 0
+                ? `BALDY SUMMONED ${baldyCloneCount === 1 ? 'A CLONE' : `${baldyCloneCount} CLONES`}!! Tap SUPER FAST (or Spacebar) to beat them for +3 PTS!`
+                : `BALDY IS MAD!! Tap the button FAST (or press Spacebar) to beat Baldy and win +3 PTS!`
+            );
+            setTurnPhase('BALDY_BATTLE');
+            return;
+          }
 
           if (pointsScored > 0) {
             startReplaySequence({
@@ -951,6 +1275,8 @@ export default function App() {
               pointsScored,
               grantFreeThrow,
               courtAdvantage: advSnapshot,
+              timeOutVariant,
+              rageRedScreen: selectedMove === 'CHAINSAW_TIME_OUT',
               bannerText,
               bannerTone,
             });
@@ -1040,7 +1366,12 @@ export default function App() {
             refreshCoachCall(Boolean(newInjury || actorCurrentInjury));
             setTurnPhase('SELECT_MOVE');
           } else if (gameMode === 'CHALLENGE') {
-            if ((selectedMove === 'STEAL' || selectedMove === 'BLOCK') && possession === 'AI') {
+            if (
+              (selectedMove === 'STEAL' ||
+                selectedMove === 'BLOCK' ||
+                selectedMove === 'ALIEN_BACKUP_UFO') &&
+              possession === 'AI'
+            ) {
               runAIOffensivePlay();
             } else {
               rotateOpponentMaestro();
@@ -1081,6 +1412,7 @@ export default function App() {
       safeP1Name,
       safeP2Name,
       courtAdvantage,
+      timeOutUseCount,
       startReplaySequence,
     ]
   );
@@ -1169,6 +1501,231 @@ export default function App() {
     setFeedbackState(null);
     setTurnPhase('SOLVE_MATH');
   };
+
+  const handleUfoComplete = useCallback(
+    (actor: PlayerTeam) => {
+      const setActorStats = actor === 'PLAYER_1' ? setP1Stats : setOppStats;
+      const actorLabel = actor === 'PLAYER_1' ? safeP1Name : safeP2Name;
+      const actorMaestro = actor === 'PLAYER_1' ? player1Maestro : opponentMaestro;
+      const pts = 3;
+
+      setUfoPilotActor(null);
+      setActorStats((prev) => ({
+        ...prev,
+        score: prev.score + pts,
+        shotsMade: prev.shotsMade + 1,
+        stealsMade: prev.stealsMade + 1,
+        superShootsMade: prev.superShootsMade + 1,
+      }));
+
+      const bannerText = `${actorLabel.toUpperCase()} UFO STEAL & SCORE! +${pts} PTS!`;
+      setLastPlayNote(
+        `${actorLabel} piloted the Alien Spaceship, tractor-stole the ball, and scored +${pts} pts!`
+      );
+
+      startReplaySequence({
+        actor,
+        actorLabel,
+        maestroClass: actorMaestro,
+        move: 'ALIEN_BACKUP_UFO',
+        moveLabel: 'Back Up (UFO)',
+        pointsScored: pts,
+        grantFreeThrow: false,
+        courtAdvantage,
+        bannerText,
+        bannerTone: 'super',
+      });
+    },
+    [courtAdvantage, opponentMaestro, player1Maestro, safeP1Name, safeP2Name, startReplaySequence]
+  );
+
+  const resolveBaldyBattle = useCallback(
+    (won: boolean, snapshot: NonNullable<typeof baldyBattle>) => {
+      if (baldyBattleResolvedRef.current) return;
+      baldyBattleResolvedRef.current = true;
+      clearPendingTimeout();
+      setBaldyBattle(null);
+
+      const setActorStats = snapshot.actor === 'PLAYER_1' ? setP1Stats : setOppStats;
+      const setActorInjury = snapshot.actor === 'PLAYER_1' ? setP1Injury : setOppInjury;
+
+      if (won) {
+        sound.playBaldyBattleWin();
+        const pts = 3;
+        setActorStats((prev) => ({
+          ...prev,
+          score: prev.score + pts,
+          shotsMade: prev.shotsMade + 1,
+          superShootsMade: prev.superShootsMade + 1,
+        }));
+        const bannerText = `${snapshot.actorLabel.toUpperCase()} BEAT MAD BALDY!! +${pts} PTS!`;
+        setLastPlayNote(
+          `${snapshot.actorLabel} tapped fast enough to overpower Mad Baldy and drill a rage shot for +${pts} pts!`
+        );
+        setTurnPhase('FEEDBACK_ANIMATING');
+        const evId = eventCounterRef.current++;
+        setAnimationEvent({
+          id: evId,
+          actor: snapshot.actor,
+          maestroClass: snapshot.actorMaestro,
+          move: 'CHAINSAW_TIME_OUT',
+          success: true,
+          pointsScored: pts,
+          timeOutVariant: 'HALF_COURT_SHOT',
+          rageRedScreen: true,
+          courtAdvantage: snapshot.courtAdvantage,
+          bannerText,
+          bannerTone: 'super',
+        });
+
+        pendingTimeoutRef.current = window.setTimeout(() => {
+          startReplaySequence({
+            actor: snapshot.actor,
+            actorLabel: snapshot.actorLabel,
+            maestroClass: snapshot.actorMaestro,
+            move: 'CHAINSAW_TIME_OUT',
+            moveLabel: 'Time Out (KO Baldy)',
+            pointsScored: pts,
+            grantFreeThrow: false,
+            courtAdvantage: snapshot.courtAdvantage,
+            timeOutVariant: 'HALF_COURT_SHOT',
+            rageRedScreen: true,
+            bannerText,
+            bannerTone: 'super',
+          });
+        }, 2150);
+      } else {
+        sound.playBaldyBattleLose();
+        const kickInfo = INJURY_CATALOG.BALDY_KICK;
+        setActorInjury({
+          type: 'BALDY_KICK',
+          label: kickInfo.label,
+          effectSummary: kickInfo.effectSummary,
+          turnsRemaining: kickInfo.turns,
+        });
+        setLastPlayNote(
+          `Mad Baldy overpowered ${snapshot.actorLabel}! Injured (${kickInfo.label}) & turnover!`
+        );
+        setTurnPhase('FEEDBACK_ANIMATING');
+        const evId = eventCounterRef.current++;
+        setAnimationEvent({
+          id: evId,
+          actor: snapshot.actor,
+          maestroClass: snapshot.actorMaestro,
+          move: 'CHAINSAW_TIME_OUT',
+          success: false,
+          pointsScored: 0,
+          rageRedScreen: true,
+          injuredActor: snapshot.actor,
+          injuredLabel: kickInfo.label,
+          bannerText: `BALDY WON THE CLASH! ${snapshot.actorLabel.toUpperCase()} INJURED & TURNOVER!`,
+          bannerTone: 'error',
+        });
+
+        pendingTimeoutRef.current = window.setTimeout(() => {
+          setAnimationEvent(null);
+          setFreeThrowPending(false);
+          setCourtAdvantage(0);
+          if (gameMode === 'PRACTICE') {
+            setPossession('PLAYER_1');
+            setCurrentTurnPlayer('PLAYER_1');
+            refreshCoachCall(true);
+            setTurnPhase('SELECT_MOVE');
+          } else if (gameMode === 'CHALLENGE') {
+            rotateOpponentMaestro();
+            setPossession('AI');
+            setCurrentTurnPlayer('PLAYER_1');
+            setTurnPhase('SELECT_MOVE');
+          } else {
+            const nextPlayer: PlayerTeam =
+              snapshot.actor === 'PLAYER_1' ? 'PLAYER_2' : 'PLAYER_1';
+            setPossession(nextPlayer);
+            setCurrentTurnPlayer(nextPlayer);
+            refreshCoachCall(nextPlayer === 'PLAYER_1' ? Boolean(p1Injury) : true);
+            setTurnPhase('SELECT_MOVE');
+          }
+        }, 1700);
+      }
+    },
+    [
+      clearPendingTimeout,
+      gameMode,
+      p1Injury,
+      refreshCoachCall,
+      rotateOpponentMaestro,
+      startReplaySequence,
+    ]
+  );
+
+  // Interactive fast-tap Baldy Battle loop
+  useEffect(() => {
+    if (
+      screen !== 'GAMEPLAY' ||
+      paused ||
+      turnPhase !== 'BALDY_BATTLE' ||
+      !baldyBattle
+    ) {
+      return;
+    }
+
+    const id = window.setInterval(() => {
+      setBaldyBattle((prev) => {
+        if (!prev || baldyBattleResolvedRef.current) return prev;
+        const dt = 0.05;
+        const pushbackRate =
+          prev.cloneCount >= 3
+            ? 42
+            : prev.cloneCount === 2
+              ? 35
+              : prev.cloneCount === 1
+                ? 28
+                : 16;
+        const nextTime = Math.max(0, +(prev.timeLeft - dt).toFixed(2));
+        const nextMeter = Math.max(0, Math.min(100, prev.powerMeter - pushbackRate * dt));
+        const nextState = {
+          ...prev,
+          timeLeft: nextTime,
+          powerMeter: nextMeter,
+        };
+        if (nextMeter >= 100) {
+          window.setTimeout(() => resolveBaldyBattle(true, nextState), 0);
+        } else if (nextTime <= 0) {
+          const won = nextMeter >= 55;
+          window.setTimeout(() => resolveBaldyBattle(won, nextState), 0);
+        }
+        return nextState;
+      });
+    }, 50);
+
+    return () => window.clearInterval(id);
+  }, [screen, paused, turnPhase, baldyBattle, resolveBaldyBattle]);
+
+  const handleBaldyMashStrike = useCallback(() => {
+    if (turnPhase !== 'BALDY_BATTLE' || paused || baldyBattleResolvedRef.current) return;
+    sound.playBaldyBattleClash();
+    setBaldyBattle((prev) => {
+      if (!prev || baldyBattleResolvedRef.current) return prev;
+      const tapGain =
+        prev.cloneCount >= 3
+          ? 5.2
+          : prev.cloneCount === 2
+            ? 5.8
+            : prev.cloneCount === 1
+              ? 6.5
+              : 9.5;
+      const nextMeter = Math.min(100, prev.powerMeter + tapGain);
+      const nextState = {
+        ...prev,
+        powerMeter: nextMeter,
+        tapCount: prev.tapCount + 1,
+        strikePulseSeq: prev.strikePulseSeq + 1,
+      };
+      if (nextMeter >= 100) {
+        window.setTimeout(() => resolveBaldyBattle(true, nextState), 0);
+      }
+      return nextState;
+    });
+  }, [turnPhase, paused, resolveBaldyBattle]);
 
   const handleToggleMute = () => {
     const next = !muted;
@@ -1281,9 +1838,35 @@ export default function App() {
   }
 
   const activeStats = currentTurnPlayer === 'PLAYER_2' ? oppStats : p1Stats;
+  const isRageRedActive =
+    turnPhase === 'BALDY_BATTLE' || Boolean(animationEvent?.rageRedScreen);
+  const baldyBattleVisualState: BaldyBattleVisualState | null =
+    turnPhase === 'BALDY_BATTLE' && baldyBattle
+      ? {
+          active: true,
+          actor: baldyBattle.actor,
+          powerMeter: baldyBattle.powerMeter,
+          strikePulseSeq: baldyBattle.strikePulseSeq,
+          cloneCount: baldyBattle.cloneCount,
+        }
+      : null;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-3 px-3 py-3 sm:px-5 sm:py-4">
+    <main
+      className={`relative mx-auto flex min-h-screen max-w-6xl flex-col gap-3 px-3 py-3 sm:px-5 sm:py-4 transition-colors duration-300 ${
+        isRageRedActive ? 'bg-red-950/40' : ''
+      }`}
+    >
+      {isRageRedActive && (
+        <div
+          className="pointer-events-none fixed inset-0 z-30"
+          style={{
+            background:
+              'radial-gradient(circle at center, rgba(185, 28, 28, 0.08) 45%, rgba(220, 38, 38, 0.52) 100%)',
+          }}
+          aria-hidden="true"
+        />
+      )}
       <ScoreboardHUD
         gameMode={gameMode}
         difficulty={difficulty}
@@ -1324,6 +1907,12 @@ export default function App() {
         player1Injury={p1Injury}
         opponentInjury={oppInjury}
         coachActive={turnPhase === 'SELECT_MOVE' && Boolean(coachDirective)}
+        ufoPilotActor={turnPhase === 'UFO_PILOT' ? ufoPilotActor : null}
+        ufoInputRef={ufoInputRef}
+        onUfoStatusChange={setUfoStatus}
+        onUfoComplete={handleUfoComplete}
+        rageRedActive={isRageRedActive}
+        baldyBattleState={baldyBattleVisualState}
         animationEvent={animationEvent}
         paused={paused}
       />
@@ -1345,7 +1934,25 @@ export default function App() {
       </div>
 
       {/* Interactive Control Area */}
-      {turnPhase === 'SOLVE_MATH' || (turnPhase === 'FEEDBACK_ANIMATING' && currentQuestion) ? (
+      {turnPhase === 'BALDY_BATTLE' && baldyBattle ? (
+        <BaldyBattlePanel
+          fighterName={baldyBattle.actorLabel}
+          powerMeter={baldyBattle.powerMeter}
+          timeLeft={baldyBattle.timeLeft}
+          tapCount={baldyBattle.tapCount}
+          cloneCount={baldyBattle.cloneCount}
+          onMashStrike={handleBaldyMashStrike}
+        />
+      ) : turnPhase === 'UFO_PILOT' && ufoPilotActor ? (
+        <UfoControlPanel
+          pilotName={ufoPilotActor === 'PLAYER_1' ? safeP1Name : safeP2Name}
+          status={ufoStatus}
+          inputRef={ufoInputRef}
+          onTriggerAction={() => {
+            ufoInputRef.current.actionSeq += 1;
+          }}
+        />
+      ) : turnPhase === 'SOLVE_MATH' || (turnPhase === 'FEEDBACK_ANIMATING' && currentQuestion) ? (
         currentQuestion && (
           <MathModalPanel
             question={currentQuestion}
@@ -1445,6 +2052,8 @@ export default function App() {
             clearPendingTimeout();
             setActiveReplay(null);
             setAnimationEvent(null);
+            setUfoPilotActor(null);
+            setBaldyBattle(null);
             setPaused(false);
             setScreen('CHOOSE_MODE');
           }}
@@ -1452,6 +2061,8 @@ export default function App() {
             clearPendingTimeout();
             setActiveReplay(null);
             setAnimationEvent(null);
+            setUfoPilotActor(null);
+            setBaldyBattle(null);
             setPaused(false);
             setScreen('MAIN_MENU');
           }}

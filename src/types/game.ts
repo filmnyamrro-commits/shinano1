@@ -15,7 +15,9 @@ export type MaestroClass =
   | 'CHARGING_BULL'
   | 'WHITE_SNIPE'
   | 'FOODIE'
-  | 'RETIRED_SAMURAI';
+  | 'RETIRED_SAMURAI'
+  | 'TALL_ALIEN'
+  | 'CHAINSAW_DASHER';
 
 export type MoveType =
   | 'SHOOT'
@@ -31,6 +33,11 @@ export type MoveType =
   | 'FOODIE_EAT_BALL'
   | 'FOODIE_FOOD_TOWER'
   | 'SAMURAI_SLICE_BALL'
+  | 'ALIEN_BACKUP_UFO'
+  | 'ALIEN_BALDY_DUNK'
+  | 'ALIEN_CARO_KANN_DESTROYER'
+  | 'CHAINSAW_DASH_SAW'
+  | 'CHAINSAW_TIME_OUT'
   | 'PASS'
   | 'STEAL'
   | 'BLOCK'
@@ -105,6 +112,8 @@ export type PlayerTeam = 'PLAYER_1' | 'PLAYER_2' | 'AI';
 export type TurnPhase =
   | 'SELECT_MOVE'
   | 'SOLVE_MATH'
+  | 'UFO_PILOT'
+  | 'BALDY_BATTLE'
   | 'FEEDBACK_ANIMATING'
   | 'REPLAY'
   | 'OPPONENT_PROMPT'
@@ -213,6 +222,38 @@ export const MAESTRO_CLASSES: Record<MaestroClass, MaestroDefinition> = {
     defenderContestPenalty: 0.12,
     shooterBonusPoints: 0,
   },
+  TALL_ALIEN: {
+    id: 'TALL_ALIEN',
+    name: 'Tall Alien',
+    role: 'Skyline Blocker',
+    specialty: 'Sky-High Block · Back Up UFO · Destroyer of Caro-Kann',
+    perkSummary:
+      'Towers over the court (−22% AI accuracy), pilots Back Up UFO, fires Mad Baldy Beam, & yells "MY GAMBIT! MY LEGACY!" to destroy the ball (3 PTS)!',
+    specialMoveId: 'ALIEN_BACKUP_UFO',
+    specialMoveLabel: 'Back Up',
+    jerseyColor: '#5B21B6',
+    accentColor: '#A3E635',
+    auraColor: '#C084FC',
+    extraTimeSeconds: 0,
+    defenderContestPenalty: 0.22,
+    shooterBonusPoints: 0,
+  },
+  CHAINSAW_DASHER: {
+    id: 'CHAINSAW_DASHER',
+    name: 'Chainsaw Dasher',
+    role: 'Backflip Slasher',
+    specialty: 'Turbo Dodge · Dash Saw · Time Out Rage',
+    perkSummary:
+      'Wields revving chainsaws (−14% AI accuracy), hits Backflip Dash Saw, & triggers Time Out red rage!',
+    specialMoveId: 'CHAINSAW_DASH_SAW',
+    specialMoveLabel: 'Dash Saw & Time Out',
+    jerseyColor: '#9A3412',
+    accentColor: '#FACC15',
+    auraColor: '#FB923C',
+    extraTimeSeconds: 0,
+    defenderContestPenalty: 0.14,
+    shooterBonusPoints: 0,
+  },
 };
 
 export const MAESTRO_LIST: MaestroDefinition[] = [
@@ -221,6 +262,8 @@ export const MAESTRO_LIST: MaestroDefinition[] = [
   MAESTRO_CLASSES.WHITE_SNIPE,
   MAESTRO_CLASSES.FOODIE,
   MAESTRO_CLASSES.RETIRED_SAMURAI,
+  MAESTRO_CLASSES.TALL_ALIEN,
+  MAESTRO_CLASSES.CHAINSAW_DASHER,
 ];
 
 export interface TeamStats {
@@ -252,6 +295,10 @@ export interface CourtAnimationEvent {
   baldyKickedActor?: PlayerTeam | null;
   baldyBouncedActor?: PlayerTeam | null;
   meteorInjuredActor?: PlayerTeam | null;
+  timeOutVariant?: 'HALF_COURT_SHOT' | 'THROW_AT_BALDY';
+  baldyBattleMad?: boolean;
+  baldyCloneCount?: number;
+  rageRedScreen?: boolean;
   coachCalled?: boolean;
   courtAdvantage?: number;
   isReplay?: boolean;
@@ -420,6 +467,50 @@ export const MAESTRO_SPECIAL_MOVES: Record<MaestroClass, MoveDefinition> = {
     points: 4,
     category: 'CLASS_SPECIAL',
   },
+  TALL_ALIEN: {
+    id: 'ALIEN_BACKUP_UFO',
+    label: 'Back Up',
+    shortDesc: 'Summons an alien spaceship you pilot to steal the ball & shoot it into the net!',
+    pointsLabel: '3 PTS · PILOT UFO',
+    points: 3,
+    category: 'CLASS_SPECIAL',
+  },
+  CHAINSAW_DASHER: {
+    id: 'CHAINSAW_DASH_SAW',
+    label: 'Dash Saw',
+    shortDesc: 'Revs twin chainsaws to dodge past the defender and drain a shot mid-backflip!',
+    pointsLabel: '3 PTS · BACKFLIP',
+    points: 3,
+    category: 'CLASS_SPECIAL',
+  },
+};
+
+export const ALIEN_MAD_BALDY_MOVE: MoveDefinition = {
+  id: 'ALIEN_BALDY_DUNK',
+  label: 'Mad Baldy Beam',
+  shortDesc: 'Fires an alien beam that makes Baldy furious so he dunks the ball for you!',
+  pointsLabel: '3 PTS · BALDY DUNK',
+  points: 3,
+  category: 'CLASS_SPECIAL',
+};
+
+export const ALIEN_CARO_KANN_MOVE: MoveDefinition = {
+  id: 'ALIEN_CARO_KANN_DESTROYER',
+  label: 'Destroyer of Caro-Kann',
+  shortDesc: 'Yells "MY GAMBIT! MY LEGACY!" and shatters the basketball into blazing shards!',
+  pointsLabel: '3 PTS · SHATTER',
+  points: 3,
+  category: 'CLASS_SPECIAL',
+};
+
+export const CHAINSAW_TIME_OUT_MOVE: MoveDefinition = {
+  id: 'CHAINSAW_TIME_OUT',
+  label: 'Time Out',
+  shortDesc:
+    'Turns screen RED! Half-court shot OR throws opponent at Baldy (overusing summons Baldy clones!)',
+  pointsLabel: '3 PTS · RAGE',
+  points: 3,
+  category: 'CLASS_SPECIAL',
 };
 
 export const FOODIE_TOWER_MOVE: MoveDefinition = {
@@ -443,6 +534,9 @@ export const RECOVER_MOVE: MoveDefinition = {
 export function getMoveDefinition(moveId: MoveType): MoveDefinition | undefined {
   if (moveId === 'RECOVER') return RECOVER_MOVE;
   if (moveId === 'FOODIE_FOOD_TOWER') return FOODIE_TOWER_MOVE;
+  if (moveId === 'ALIEN_BALDY_DUNK') return ALIEN_MAD_BALDY_MOVE;
+  if (moveId === 'ALIEN_CARO_KANN_DESTROYER') return ALIEN_CARO_KANN_MOVE;
+  if (moveId === 'CHAINSAW_TIME_OUT') return CHAINSAW_TIME_OUT_MOVE;
   return (
     MOVES.find((m) => m.id === moveId) ??
     Object.values(MAESTRO_SPECIAL_MOVES).find((m) => m.id === moveId)

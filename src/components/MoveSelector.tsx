@@ -2,6 +2,7 @@ import React from 'react';
 import {
   ArrowRight,
   Crosshair,
+  Crown,
   Eye,
   Flame,
   Footprints,
@@ -10,7 +11,9 @@ import {
   HeartPulse,
   Megaphone,
   Navigation,
+  Orbit,
   Radar,
+  Radio,
   ShieldAlert,
   Sparkles,
   Swords,
@@ -20,6 +23,9 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  ALIEN_CARO_KANN_MOVE,
+  ALIEN_MAD_BALDY_MOVE,
+  CHAINSAW_TIME_OUT_MOVE,
   CoachDirective,
   FOODIE_TOWER_MOVE,
   GameMode,
@@ -61,6 +67,11 @@ const MOVE_ICONS: Record<MoveType, React.ReactNode> = {
   FOODIE_EAT_BALL: <Utensils className="h-5 w-5" />,
   FOODIE_FOOD_TOWER: <Wind className="h-5 w-5" />,
   SAMURAI_SLICE_BALL: <Swords className="h-5 w-5" />,
+  ALIEN_BACKUP_UFO: <Orbit className="h-5 w-5" />,
+  ALIEN_BALDY_DUNK: <Radio className="h-5 w-5" />,
+  ALIEN_CARO_KANN_DESTROYER: <Crown className="h-5 w-5" />,
+  CHAINSAW_DASH_SAW: <Zap className="h-5 w-5" />,
+  CHAINSAW_TIME_OUT: <Flame className="h-5 w-5" />,
   SHOOT: <Target className="h-5 w-5" />,
   THREE_POINT: <Flame className="h-5 w-5" />,
   LAYUP: <Navigation className="h-5 w-5" />,
@@ -109,6 +120,17 @@ export const MoveSelector: React.FC<MoveSelectorProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {player1Maestro === 'TALL_ALIEN' && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onSelectMove('ALIEN_BACKUP_UFO')}
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-lime-400/70 bg-violet-700 px-4 py-2.5 text-sm font-bold text-lime-200 hover:bg-violet-600 disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                <Orbit className="h-4 w-4 text-lime-300" />
+                <span>Back Up: Pilot UFO (Math)</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={disabled}
@@ -188,7 +210,13 @@ export const MoveSelector: React.FC<MoveSelectorProps> = ({
   const activeInjury = currentTurnPlayer === 'PLAYER_1' ? player1Injury : opponentInjury;
 
   const classSpecials: MoveDefinition[] =
-    activeMaestroId === 'FOODIE' ? [classSpecialMove, FOODIE_TOWER_MOVE] : [classSpecialMove];
+    activeMaestroId === 'FOODIE'
+      ? [classSpecialMove, FOODIE_TOWER_MOVE]
+      : activeMaestroId === 'TALL_ALIEN'
+        ? [classSpecialMove, ALIEN_MAD_BALDY_MOVE, ALIEN_CARO_KANN_MOVE]
+        : activeMaestroId === 'CHAINSAW_DASHER'
+          ? [classSpecialMove, CHAINSAW_TIME_OUT_MOVE]
+          : [classSpecialMove];
 
   const displayedMoves: MoveDefinition[] = activeInjury
     ? [RECOVER_MOVE, ...classSpecials, ...MOVES]
@@ -317,6 +345,26 @@ export const MoveSelector: React.FC<MoveSelectorProps> = ({
               cardTheme =
                 'border-teal-400/85 bg-gradient-to-br from-[#0f3834] to-[#081c1a] hover:border-amber-300 hover:from-[#154d47]';
               iconColor = 'text-teal-300';
+            } else if (move.id === 'ALIEN_BALDY_DUNK') {
+              cardTheme =
+                'border-red-400/85 bg-gradient-to-br from-[#3b0764] via-[#450a0a] to-[#1a0918] hover:border-lime-300 hover:from-[#581c87]';
+              iconColor = 'text-red-400';
+            } else if (move.id === 'ALIEN_CARO_KANN_DESTROYER') {
+              cardTheme =
+                'border-emerald-400/90 bg-gradient-to-br from-[#064e3b] via-[#3b0764] to-[#0f172a] hover:border-amber-300 hover:from-[#047857]';
+              iconColor = 'text-amber-300';
+            } else if (activeMaestroId === 'TALL_ALIEN') {
+              cardTheme =
+                'border-lime-400/85 bg-gradient-to-br from-[#2e1065] to-[#13092b] hover:border-lime-300 hover:from-[#3b1582]';
+              iconColor = 'text-lime-400';
+            } else if (move.id === 'CHAINSAW_TIME_OUT') {
+              cardTheme =
+                'border-red-500/90 bg-gradient-to-br from-[#450a0a] via-[#7f1d1d] to-[#1c0606] hover:border-amber-400 hover:from-[#5e0d0d]';
+              iconColor = 'text-red-400';
+            } else if (activeMaestroId === 'CHAINSAW_DASHER') {
+              cardTheme =
+                'border-amber-400/85 bg-gradient-to-br from-[#431407] to-[#1c0a04] hover:border-yellow-300 hover:from-[#5c1c09]';
+              iconColor = 'text-amber-400';
             } else {
               cardTheme =
                 'border-sky-500/80 bg-gradient-to-br from-[#0c2d48] to-[#091b2c] hover:border-sky-300 hover:from-[#123f63]';

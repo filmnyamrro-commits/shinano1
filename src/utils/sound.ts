@@ -308,8 +308,151 @@ class SoundEngine {
     this.scheduleTone(1174.66, 1174.66, 0.38, 'sine', 0.14, 1.36);
   }
 
+  public playUfoSummon(): void {
+    // Warbling sci-fi saucer warp-in + deep alien hum
+    this.scheduleTone(260, 740, 0.28, 'sine', 0.18, 0);
+    this.scheduleTone(740, 420, 0.28, 'triangle', 0.14, 0.24);
+    this.scheduleTone(110, 82, 0.55, 'sawtooth', 0.14, 0.05);
+    this.scheduleNoise(0.24, 3400, 1.8, 0.16, 0.08);
+  }
+
+  public playUfoTractorBeam(): void {
+    // Shimmering alien tractor beam lock + ascending snatch
+    this.scheduleTone(330, 880, 0.26, 'sine', 0.18, 0);
+    this.scheduleTone(495, 1174, 0.24, 'triangle', 0.14, 0.08);
+    this.scheduleTone(660, 1320, 0.22, 'sine', 0.15, 0.16);
+    this.scheduleNoise(0.22, 2600, 2.2, 0.18, 0.04);
+  }
+
+  public playUfoShot(): void {
+    // Plasma blaster cannon + cosmic swish + alien chord
+    this.scheduleTone(1350, 220, 0.24, 'sawtooth', 0.16, 0);
+    this.scheduleTone(980, 310, 0.22, 'triangle', 0.16, 0.04);
+    this.scheduleNoise(0.2, 3200, 1.6, 0.22, 0.02);
+    this.playSwish(0.55);
+    this.scheduleTone(523.25, 523.25, 0.24, 'sine', 0.18, 0.62);
+    this.scheduleTone(783.99, 783.99, 0.28, 'triangle', 0.18, 0.68);
+    this.scheduleTone(1046.5, 1046.5, 0.34, 'sine', 0.16, 0.74);
+  }
+
+  public playChainsawDashSaw(): void {
+    // Pull-start chainsaw roar + turbo sawtooth revs
+    this.scheduleTone(92, 185, 0.24, 'sawtooth', 0.24, 0);
+    this.scheduleTone(138, 290, 0.22, 'sawtooth', 0.18, 0.2);
+    this.scheduleNoise(0.28, 1900, 1.1, 0.24, 0.05);
+    // High-speed dodge zip + backflip whoosh!
+    this.playSneakerSqueak(0.32);
+    this.scheduleTone(340, 920, 0.22, 'triangle', 0.18, 0.45);
+    this.scheduleNoise(0.2, 2600, 1.3, 0.22, 0.48);
+    // Swish & blazing power chord
+    this.playSwish(0.95);
+    this.scheduleTone(587.33, 587.33, 0.24, 'sawtooth', 0.12, 1.02);
+    this.scheduleTone(880, 880, 0.3, 'triangle', 0.18, 1.06);
+  }
+
+  public playAlienBaldyBeamDunk(): void {
+    // Sci-fi mind-control zap beam hitting Baldy
+    this.scheduleTone(1180, 320, 0.28, 'sawtooth', 0.16, 0);
+    this.scheduleTone(660, 1480, 0.26, 'sine', 0.16, 0.06);
+    this.scheduleNoise(0.22, 3200, 1.8, 0.18, 0.08);
+    // Baldy turns furious (shrill whistle + heavy angry stomp!)
+    this.scheduleTone(2850, 2650, 0.12, 'sine', 0.18, 0.36);
+    this.scheduleTone(145, 58, 0.24, 'sawtooth', 0.24, 0.44);
+    // Rim-shattering Mad Baldy monster dunk!
+    this.scheduleTone(195, 38, 0.38, 'sine', 0.45, 0.92);
+    this.scheduleNoise(0.26, 950, 0.9, 0.34, 0.92);
+    this.playSwish(1.04);
+    this.scheduleTone(523.25, 783.99, 0.28, 'triangle', 0.18, 1.12);
+  }
+
+  public playCaroKannDestroyer(): void {
+    // Warlord alien yell ("MY GAMBIT! MY LEGACY!") + gambit chessboard hum
+    this.scheduleTone(140, 290, 0.24, 'sawtooth', 0.18, 0.02);
+    this.scheduleTone(420, 620, 0.22, 'triangle', 0.16, 0.04);
+    this.scheduleTone(185, 360, 0.28, 'sawtooth', 0.2, 0.34);
+    this.scheduleTone(540, 820, 0.24, 'triangle', 0.18, 0.36);
+    this.scheduleNoise(0.26, 2600, 1.4, 0.2, 0.34);
+    // BALL OBLITERATION SHATTER!! Sub-bass + multi-band explosion crunch
+    this.scheduleTone(170, 28, 0.56, 'sine', 0.5, 0.78);
+    this.scheduleTone(115, 32, 0.44, 'sawtooth', 0.26, 0.79);
+    this.scheduleNoise(0.42, 3100, 0.85, 0.38, 0.78);
+    this.scheduleNoise(0.45, 1100, 0.75, 0.42, 0.8);
+    // Shard debris crackle & blazing core swish!
+    this.scheduleTone(1320, 480, 0.2, 'triangle', 0.16, 0.88);
+    this.scheduleTone(1760, 620, 0.18, 'sine', 0.14, 0.96);
+    this.playSwish(1.38);
+    this.scheduleTone(587.33, 587.33, 0.26, 'triangle', 0.18, 1.44);
+    this.scheduleTone(880, 880, 0.34, 'sine', 0.2, 1.52);
+  }
+
+  public playTimeOutRageHalfCourt(): void {
+    // Red rage siren + roaring chainsaw launch from half court!
+    this.scheduleTone(440, 220, 0.24, 'sawtooth', 0.2, 0);
+    this.scheduleTone(88, 195, 0.34, 'sawtooth', 0.24, 0.08);
+    this.scheduleNoise(0.28, 1800, 1.1, 0.24, 0.1);
+    // Colossal half-court rocket launch
+    this.scheduleTone(220, 720, 0.28, 'sawtooth', 0.2, 0.45);
+    this.scheduleNoise(0.28, 2400, 1.0, 0.28, 0.45);
+    // Explosive half-court swish!
+    this.playSwish(1.12);
+    this.scheduleTone(523.25, 523.25, 0.24, 'triangle', 0.2, 1.18);
+    this.scheduleTone(1046.5, 1046.5, 0.34, 'sine', 0.22, 1.24);
+  }
+
+  public playTimeOutThrowAtBaldy(): void {
+    // Red rage siren + furious dribble + hurling defender into Baldy!
+    this.scheduleTone(440, 220, 0.22, 'sawtooth', 0.2, 0);
+    [0.14, 0.3, 0.46].forEach((d) => {
+      this.scheduleTone(165, 62, 0.1, 'sine', 0.26, d);
+    });
+    // Heavy body throw whoosh & crash into Baldy!
+    this.scheduleTone(320, 95, 0.28, 'sawtooth', 0.22, 0.62);
+    this.scheduleNoise(0.32, 900, 0.85, 0.38, 0.88);
+    this.scheduleTone(145, 36, 0.36, 'sine', 0.46, 0.88);
+    // Ref double-whistle!
+    this.scheduleTone(2850, 2600, 0.12, 'sine', 0.18, 1.14);
+    this.scheduleTone(2950, 2750, 0.14, 'sine', 0.18, 1.3);
+  }
+
+  public playBaldyBattleClash(): void {
+    // Snappy chainsaw spark vs Baldy impact on every button tap!
+    this.scheduleTone(190 + Math.random() * 140, 420, 0.08, 'sawtooth', 0.16, 0);
+    this.scheduleNoise(0.06, 2200, 1.2, 0.18, 0);
+  }
+
+  public playBaldyBattleWin(): void {
+    this.scheduleTone(160, 42, 0.32, 'sine', 0.42, 0);
+    this.scheduleNoise(0.28, 1600, 0.9, 0.34, 0.02);
+    this.playSwish(0.42);
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+      this.scheduleTone(f, f, 0.28, 'triangle', 0.18, 0.48 + idx * 0.06);
+    });
+  }
+
+  public playBaldyBattleLose(): void {
+    this.scheduleTone(180, 40, 0.38, 'sine', 0.46, 0);
+    this.scheduleTone(240, 95, 0.34, 'sawtooth', 0.22, 0.08);
+    this.scheduleTone(2900, 2400, 0.24, 'sine', 0.16, 0.22);
+  }
+
+  public playBaldyCloneSummon(): void {
+    // Angry ref double-whistle + shadow-clone summon poof + heavy slam
+    this.scheduleTone(2950, 2750, 0.11, 'sine', 0.18, 0);
+    this.scheduleTone(3100, 2850, 0.14, 'sine', 0.18, 0.12);
+    this.scheduleNoise(0.24, 2400, 1.2, 0.3, 0.16);
+    this.scheduleTone(165, 52, 0.28, 'sawtooth', 0.26, 0.18);
+    this.scheduleTone(110, 38, 0.34, 'sine', 0.42, 0.24);
+  }
+
   public playMaestroCue(
-    maestro: 'BEHIND_SHADOW' | 'CHARGING_BULL' | 'WHITE_SNIPE' | 'FOODIE' | 'RETIRED_SAMURAI'
+    maestro:
+      | 'BEHIND_SHADOW'
+      | 'CHARGING_BULL'
+      | 'WHITE_SNIPE'
+      | 'FOODIE'
+      | 'RETIRED_SAMURAI'
+      | 'TALL_ALIEN'
+      | 'CHAINSAW_DASHER'
   ): void {
     if (maestro === 'BEHIND_SHADOW') {
       this.scheduleNoise(0.18, 2800, 1.8, 0.18, 0);
@@ -325,6 +468,15 @@ class SoundEngine {
       // Taiko drum + crisp katana ring
       this.scheduleTone(95, 44, 0.2, 'sine', 0.3, 0);
       this.scheduleTone(1760, 2637, 0.16, 'triangle', 0.14, 0.06);
+    } else if (maestro === 'TALL_ALIEN') {
+      // Cosmic alien warble + UFO bass hum
+      this.scheduleTone(392, 784, 0.18, 'sine', 0.16, 0);
+      this.scheduleTone(784, 523.25, 0.22, 'triangle', 0.14, 0.12);
+      this.scheduleTone(110, 92, 0.32, 'sawtooth', 0.12, 0);
+    } else if (maestro === 'CHAINSAW_DASHER') {
+      // Snappy chainsaw engine rev!
+      this.scheduleTone(88, 210, 0.22, 'sawtooth', 0.2, 0);
+      this.scheduleNoise(0.18, 1750, 1.2, 0.18, 0.02);
     } else {
       this.scheduleTone(1174.66, 1567.98, 0.1, 'sine', 0.14, 0);
       this.scheduleTone(1760, 1760, 0.14, 'triangle', 0.12, 0.09);

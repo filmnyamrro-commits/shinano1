@@ -364,10 +364,10 @@ export const DifficultySelectScreen: React.FC<DifficultySelectProps> = ({
               Choose Maestro Class
             </h2>
             <span className="text-xs text-slate-400">
-              Five Maestros control the court
+              Seven Maestros control the court
             </span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {MAESTRO_LIST.map((m) => {
               const active = selectedMaestro === m.id;
               return (

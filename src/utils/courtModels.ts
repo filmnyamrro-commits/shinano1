@@ -29,6 +29,9 @@ export interface PlayerRig {
   samuraiHat: THREE.Group;
   samuraiSheath: THREE.Group;
   katanaHandGroup: THREE.Group;
+  alienHeadGroup: THREE.Group;
+  chainsawHelmetGroup: THREE.Group;
+  chainsawBladeGroup: THREE.Group;
   nameSprite: THREE.Sprite;
   nameCanvas: HTMLCanvasElement;
   nameTexture: THREE.CanvasTexture;
@@ -48,6 +51,8 @@ export interface PlayerRig {
   tRKneeZ: number;
   tBodyBulk: number;
   tBellyScale: number;
+  tHeightScale: number;
+  tWidthScale: number;
 }
 
 export interface HoopRig {
@@ -864,6 +869,86 @@ export function buildRealisticPlayerRig(
   samuraiHat.visible = false;
   headGroup.add(samuraiHat);
 
+  // Tall Alien Head Features (glowing lime alien visor eyes, alien dome crest & twin antennae)
+  const alienHeadGroup = new THREE.Group();
+  const alienGlowMat = new THREE.MeshStandardMaterial({
+    color: '#a3e635',
+    emissive: '#84cc16',
+    emissiveIntensity: 0.85,
+    roughness: 0.25,
+    metalness: 0.2,
+  });
+  const alienSkinShellMat = new THREE.MeshPhysicalMaterial({
+    color: '#65a30d',
+    roughness: 0.35,
+    metalness: 0.12,
+    clearcoat: 0.7,
+  });
+  const alienCrest = new THREE.Mesh(
+    new THREE.SphereGeometry(0.205, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    alienSkinShellMat
+  );
+  alienCrest.position.set(-0.01, 0.05, 0);
+  alienCrest.scale.set(1.12, 1.32, 0.96);
+  alienHeadGroup.add(alienCrest);
+
+  [-0.072, 0.072].forEach((ez, idx) => {
+    const aEye = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), alienGlowMat);
+    aEye.scale.set(0.58, 0.72, 1.25);
+    aEye.position.set(0.184, 0.032, ez);
+    aEye.rotation.y = idx === 0 ? 0.34 : -0.34;
+    aEye.rotation.z = 0.18;
+    alienHeadGroup.add(aEye);
+
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.02, 0.28, 8), alienSkinShellMat);
+    stalk.position.set(-0.02, 0.34, ez * 1.45);
+    stalk.rotation.x = idx === 0 ? -0.26 : 0.26;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 10), alienGlowMat);
+    bulb.position.set(-0.02, 0.48, ez * 1.95);
+    alienHeadGroup.add(stalk, bulb);
+  });
+  alienHeadGroup.visible = false;
+  headGroup.add(alienHeadGroup);
+
+  // Chainsaw Dasher Helmet Crest & Hazard Visor (hidden unless CHAINSAW_DASHER class)
+  const chainsawHelmetGroup = new THREE.Group();
+  const csBodyMat = new THREE.MeshStandardMaterial({
+    color: '#ea580c',
+    roughness: 0.32,
+    metalness: 0.48,
+  });
+  const csYellowMat = new THREE.MeshStandardMaterial({
+    color: '#facc15',
+    roughness: 0.28,
+    metalness: 0.38,
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.25,
+  });
+  const csSteelMat = new THREE.MeshPhysicalMaterial({
+    color: '#e2e8f0',
+    metalness: 0.92,
+    roughness: 0.16,
+    clearcoat: 0.9,
+  });
+  const csHelmCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.214, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    csBodyMat
+  );
+  csHelmCap.position.y = 0.03;
+  const csVisor = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.068, 0.26), csYellowMat);
+  csVisor.position.set(0.185, 0.035, 0);
+  const csHeadBar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.09, 0.036), csSteelMat);
+  csHeadBar.position.set(0.22, 0.24, 0);
+  csHeadBar.rotation.z = -0.12;
+  const csHeadFin = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.14), csBodyMat);
+  csHeadFin.position.set(0.02, 0.24, 0);
+  const csHeadTip = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.038, 12), csYellowMat);
+  csHeadTip.rotation.x = Math.PI / 2;
+  csHeadTip.position.set(0.40, 0.22, 0);
+  chainsawHelmetGroup.add(csHelmCap, csVisor, csHeadBar, csHeadFin, csHeadTip);
+  chainsawHelmetGroup.visible = false;
+  headGroup.add(chainsawHelmetGroup);
+
   torsoGroup.add(headGroup);
 
   // Retired Samurai Hip Scabbard (hidden unless RETIRED_SAMURAI)
@@ -945,6 +1030,7 @@ export function buildRealisticPlayerRig(
     }
 
     let katanaHandGroup: THREE.Group | undefined;
+    let chainsawBladeGroup: THREE.Group | undefined;
     if (style === 'PLAYER' && zOffset > 0) {
       katanaHandGroup = new THREE.Group();
       const kHandle = new THREE.Mesh(
@@ -974,10 +1060,68 @@ export function buildRealisticPlayerRig(
       katanaHandGroup.rotation.z = -Math.PI * 0.48;
       katanaHandGroup.visible = false;
       elbowPivot.add(katanaHandGroup);
+
+      // Mounted Forearm Chainsaw for CHAINSAW_DASHER
+      chainsawBladeGroup = new THREE.Group();
+      const sawMotorMat = new THREE.MeshStandardMaterial({
+        color: '#ea580c',
+        roughness: 0.34,
+        metalness: 0.42,
+      });
+      const sawDarkMat = new THREE.MeshStandardMaterial({
+        color: '#0f172a',
+        roughness: 0.6,
+        metalness: 0.35,
+      });
+      const sawMetalMat = new THREE.MeshPhysicalMaterial({
+        color: '#e2e8f0',
+        metalness: 0.92,
+        roughness: 0.18,
+        clearcoat: 0.8,
+      });
+      const sawChainMat = new THREE.MeshStandardMaterial({
+        color: '#facc15',
+        emissive: '#f59e0b',
+        emissiveIntensity: 0.45,
+        metalness: 0.7,
+        roughness: 0.25,
+      });
+
+      const motorBox = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 0.18), sawMotorMat);
+      motorBox.position.y = 0.06;
+      const handleLoop = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 8, 16), sawDarkMat);
+      handleLoop.position.set(-0.04, 0.12, 0);
+      const exhaustPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.12, 8), sawDarkMat);
+      exhaustPipe.position.set(-0.08, 0.04, 0.09);
+      exhaustPipe.rotation.x = Math.PI * 0.35;
+
+      const guideBar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.78, 0.026), sawMetalMat);
+      guideBar.position.y = 0.52;
+      const chainEdge = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.80, 0.018), sawChainMat);
+      chainEdge.position.y = 0.52;
+      const tipSprocket = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.032, 14), sawChainMat);
+      tipSprocket.rotation.x = Math.PI / 2;
+      tipSprocket.position.y = 0.91;
+
+      chainsawBladeGroup.add(motorBox, handleLoop, exhaustPipe, guideBar, chainEdge, tipSprocket);
+      for (let t = 0; t < 5; t++) {
+        const toothL = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.05, 5), sawMetalMat);
+        toothL.rotation.z = Math.PI / 2;
+        toothL.position.set(-0.095, 0.24 + t * 0.15, 0);
+        const toothR = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.05, 5), sawMetalMat);
+        toothR.rotation.z = -Math.PI / 2;
+        toothR.position.set(0.095, 0.24 + t * 0.15, 0);
+        chainsawBladeGroup.add(toothL, toothR);
+      }
+
+      chainsawBladeGroup.position.set(0.04, -0.26, 0.02);
+      chainsawBladeGroup.rotation.z = -Math.PI * 0.5;
+      chainsawBladeGroup.visible = false;
+      elbowPivot.add(chainsawBladeGroup);
     }
 
     armPivot.add(elbowPivot);
-    return { armPivot, elbowPivot, clipboardMesh, katanaHandGroup };
+    return { armPivot, elbowPivot, clipboardMesh, katanaHandGroup, chainsawBladeGroup };
   };
 
   const lArm = makeArm(-0.295, style === 'COACH_SACHIO');
@@ -1024,6 +1168,9 @@ export function buildRealisticPlayerRig(
     samuraiHat,
     samuraiSheath,
     katanaHandGroup: rArm.katanaHandGroup ?? new THREE.Group(),
+    alienHeadGroup,
+    chainsawHelmetGroup,
+    chainsawBladeGroup: rArm.chainsawBladeGroup ?? new THREE.Group(),
     nameSprite,
     nameCanvas,
     nameTexture,
@@ -1043,6 +1190,8 @@ export function buildRealisticPlayerRig(
     tRKneeZ: 0,
     tBodyBulk: 1,
     tBellyScale: 0.01,
+    tHeightScale: 1,
+    tWidthScale: 1,
   };
 }
 
@@ -1101,10 +1250,40 @@ export function setRigHeavyFoodie(rig: PlayerRig, isFoodie: boolean, bellyBoost 
 
 export function setRigSamurai(rig: PlayerRig, isSamurai: boolean, swordDrawn = false): void {
   rig.samuraiHat.visible = isSamurai;
-  rig.hairGroup.visible = !isSamurai;
-  rig.headband.visible = !isSamurai;
+  if (isSamurai) {
+    rig.hairGroup.visible = false;
+    rig.headband.visible = false;
+  } else if (!rig.alienHeadGroup.visible && !rig.chainsawHelmetGroup.visible) {
+    rig.hairGroup.visible = true;
+    rig.headband.visible = true;
+  }
   rig.samuraiSheath.visible = isSamurai && !swordDrawn;
   rig.katanaHandGroup.visible = isSamurai && swordDrawn;
+}
+
+export function setRigTallAlien(rig: PlayerRig, isAlien: boolean): void {
+  rig.alienHeadGroup.visible = isAlien;
+  if (isAlien) {
+    rig.hairGroup.visible = false;
+    rig.headband.visible = false;
+  } else if (!rig.samuraiHat.visible && !rig.chainsawHelmetGroup.visible) {
+    rig.hairGroup.visible = true;
+    rig.headband.visible = true;
+  }
+  rig.tHeightScale = isAlien ? 1.38 : 1.0;
+  rig.tWidthScale = isAlien ? 0.88 : 1.0;
+}
+
+export function setRigChainsawDasher(rig: PlayerRig, isChainsaw: boolean): void {
+  rig.chainsawHelmetGroup.visible = isChainsaw;
+  rig.chainsawBladeGroup.visible = isChainsaw;
+  if (isChainsaw) {
+    rig.hairGroup.visible = false;
+    rig.headband.visible = false;
+  } else if (!rig.samuraiHat.visible && !rig.alienHeadGroup.visible) {
+    rig.hairGroup.visible = true;
+    rig.headband.visible = true;
+  }
 }
 
 export function applyRigKinematics(rig: PlayerRig, lambda: number, dt: number): void {
@@ -1124,18 +1303,32 @@ export function applyRigKinematics(rig: PlayerRig, lambda: number, dt: number): 
   rig.leftKnee.rotation.z = THREE.MathUtils.damp(rig.leftKnee.rotation.z, rig.tLKneeZ, lambda, dt);
   rig.rightKnee.rotation.z = THREE.MathUtils.damp(rig.rightKnee.rotation.z, rig.tRKneeZ, lambda, dt);
 
+  const curH = THREE.MathUtils.damp(rig.root.scale.y, rig.tHeightScale, 8, dt);
+  const curW = THREE.MathUtils.damp(rig.root.scale.x, rig.tWidthScale, 8, dt);
+  rig.root.scale.set(curW, curH, curW);
+
   const curBulk = THREE.MathUtils.damp(rig.torsoGroup.scale.x, rig.tBodyBulk, 8, dt);
   rig.torsoGroup.scale.set(curBulk, 1 + (curBulk - 1) * 0.14, curBulk);
   const legBulk = 1 + (curBulk - 1) * 0.65;
   rig.leftLeg.scale.set(legBulk, 1, legBulk);
   rig.rightLeg.scale.set(legBulk, 1, legBulk);
   const headCounter = 1 / Math.max(1, curBulk * 0.85);
-  rig.headGroup.scale.set(headCounter * 1.05, headCounter * 1.05, headCounter * 1.05);
+  const heightHeadCounterY = curH > 1.05 ? 1 / Math.sqrt(curH) : 1;
+  rig.headGroup.scale.set(
+    headCounter * 1.05,
+    headCounter * 1.05 * heightHeadCounterY,
+    headCounter * 1.05
+  );
 
   const curBelly = THREE.MathUtils.damp(rig.bellyMesh.scale.x / 0.88, rig.tBellyScale, 10, dt);
   rig.bellyMesh.visible = curBelly > 0.08;
   rig.bellyMesh.scale.set(curBelly * 0.88, curBelly * 0.94, curBelly * 1.08);
   rig.auraRing.scale.setScalar(1 + (curBulk - 1) * 0.55);
+
+  if (rig.chainsawBladeGroup.visible) {
+    const revBuzz = Math.sin(performance.now() * 0.09) * 0.03;
+    rig.chainsawBladeGroup.rotation.z = -Math.PI * 0.5 + revBuzz;
+  }
 }
 
 export interface StadiumBuildResult {
@@ -1729,6 +1922,139 @@ export function buildSlicedBallHalves(ballTex: THREE.CanvasTexture): {
 
   return { halfTop: makeHalf(true), halfBottom: makeHalf(false) };
 }
+
+export interface AlienUfoProp {
+  root: THREE.Group;
+  ringGroup: THREE.Group;
+  tractorBeam: THREE.Mesh;
+  tractorMat: THREE.MeshBasicMaterial;
+  podMats: THREE.MeshStandardMaterial[];
+}
+
+export function buildAlienSpaceshipProp(castShadow: boolean): AlienUfoProp {
+  const root = new THREE.Group();
+
+  // 1. Sleek Metallic Beveled Flying Saucer Hull (LatheGeometry)
+  const hullProfile = [
+    new THREE.Vector2(0.0, -0.32),
+    new THREE.Vector2(0.52, -0.30),
+    new THREE.Vector2(1.18, -0.16),
+    new THREE.Vector2(1.58, -0.02),
+    new THREE.Vector2(1.58, 0.05),
+    new THREE.Vector2(1.12, 0.22),
+    new THREE.Vector2(0.68, 0.34),
+    new THREE.Vector2(0.0, 0.34),
+  ];
+  const hullGeo = new THREE.LatheGeometry(hullProfile, 32);
+  hullGeo.computeVertexNormals();
+  const hullMat = new THREE.MeshPhysicalMaterial({
+    color: '#312e81',
+    metalness: 0.78,
+    roughness: 0.22,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.12,
+  });
+  const hullMesh = new THREE.Mesh(hullGeo, hullMat);
+  hullMesh.castShadow = castShadow;
+  root.add(hullMesh);
+
+  // 2. Glowing Violet-Cyan Upper Rim Trim
+  const upperTrimMat = new THREE.MeshStandardMaterial({
+    color: '#c084fc',
+    emissive: '#9333ea',
+    emissiveIntensity: 0.85,
+    metalness: 0.65,
+    roughness: 0.2,
+  });
+  const upperTrim = new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.045, 10, 32), upperTrimMat);
+  upperTrim.rotation.x = Math.PI / 2;
+  upperTrim.position.y = 0.21;
+  root.add(upperTrim);
+
+  // 3. Clearcoat Glass Cockpit Canopy + Mini Alien Pilot Inside
+  const canopyMat = new THREE.MeshPhysicalMaterial({
+    color: '#a3e635',
+    emissive: '#3f6212',
+    emissiveIntensity: 0.35,
+    roughness: 0.08,
+    metalness: 0.05,
+    clearcoat: 1.0,
+    transparent: true,
+    opacity: 0.68,
+  });
+  const canopy = new THREE.Mesh(
+    new THREE.SphereGeometry(0.66, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    canopyMat
+  );
+  canopy.position.y = 0.28;
+  root.add(canopy);
+
+  const pilotHead = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 12, 10),
+    new THREE.MeshStandardMaterial({
+      color: '#84cc16',
+      emissive: '#4d7c0f',
+      emissiveIntensity: 0.4,
+      roughness: 0.35,
+    })
+  );
+  pilotHead.position.y = 0.48;
+  pilotHead.scale.set(0.95, 1.25, 0.95);
+  root.add(pilotHead);
+
+  // 4. Rotating Outer Ring + 8 Glowing Navigation/Engine Pods
+  const ringGroup = new THREE.Group();
+  const outerRim = new THREE.Mesh(
+    new THREE.TorusGeometry(1.56, 0.052, 10, 36),
+    new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.9, roughness: 0.18 })
+  );
+  outerRim.rotation.x = Math.PI / 2;
+  ringGroup.add(outerRim);
+
+  const podMats: THREE.MeshStandardMaterial[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const isEven = i % 2 === 0;
+    const podMat = new THREE.MeshStandardMaterial({
+      color: isEven ? '#a3e635' : '#38bdf8',
+      emissive: isEven ? '#84cc16' : '#0ea5e9',
+      emissiveIntensity: 1.15,
+      roughness: 0.2,
+    });
+    podMats.push(podMat);
+    const pod = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), podMat);
+    pod.position.set(Math.cos(a) * 1.56, 0.02, Math.sin(a) * 1.56);
+    ringGroup.add(pod);
+  }
+  root.add(ringGroup);
+
+  // 5. Underside Plasma Core Disc
+  const emitterCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.32, 0.08, 20),
+    new THREE.MeshBasicMaterial({ color: '#a3e635' })
+  );
+  emitterCore.position.y = -0.32;
+  root.add(emitterCore);
+
+  // 6. Conical Glowing Tractor Beam Extending Downward to the Court
+  const tractorMat = new THREE.MeshBasicMaterial({
+    color: '#a3e635',
+    transparent: true,
+    opacity: 0.34,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const tractorBeam = new THREE.Mesh(
+    new THREE.ConeGeometry(1.48, 4.4, 24, 1, true),
+    tractorMat
+  );
+  tractorBeam.position.y = -2.5;
+  root.add(tractorBeam);
+
+  root.visible = false;
+  return { root, ringGroup, tractorBeam, tractorMat, podMats };
+}
+
 
 
 

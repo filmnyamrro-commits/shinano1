@@ -15,20 +15,51 @@ import {
   applyRigKinematics,
   BALL_R,
   buildArenaStadium,
+  buildAlienSpaceshipProp,
   buildFoodTowerProp,
   buildHoop,
   buildMeteorProp,
   buildRealisticPlayerRig,
   buildSlicedBallHalves,
+  COURT_LEN,
+  COURT_WID,
   createBasketballTexture,
   PlayerRig,
   RIM_X,
   RIM_Y,
+  setRigChainsawDasher,
   setRigHeavyFoodie,
   setRigSamurai,
+  setRigTallAlien,
   updateHoopShotClock,
   updatePlayerNameTag,
 } from '../utils/courtModels';
+import { sound } from '../utils/sound';
+
+export interface UfoInputState {
+  forward: boolean;
+  backward: boolean;
+  left: boolean;
+  right: boolean;
+  ascend: boolean;
+  descend: boolean;
+  actionSeq: number;
+}
+
+export interface UfoFlightStatus {
+  hasBall: boolean;
+  inStealRange: boolean;
+  inShootRange: boolean;
+  shotFlying: boolean;
+}
+
+export interface BaldyBattleVisualState {
+  active: boolean;
+  actor: PlayerTeam;
+  powerMeter: number;
+  strikePulseSeq: number;
+  cloneCount?: number;
+}
 
 interface Court3DProps {
   possession: PlayerTeam;
@@ -46,6 +77,12 @@ interface Court3DProps {
   player1Injury: InjuryState | null;
   opponentInjury: InjuryState | null;
   coachActive?: boolean;
+  ufoPilotActor?: PlayerTeam | null;
+  ufoInputRef?: React.MutableRefObject<UfoInputState>;
+  onUfoStatusChange?: (status: UfoFlightStatus) => void;
+  onUfoComplete?: (actor: PlayerTeam) => void;
+  rageRedActive?: boolean;
+  baldyBattleState?: BaldyBattleVisualState | null;
   animationEvent: CourtAnimationEvent | null;
   paused: boolean;
 }
@@ -91,6 +128,8 @@ const _camPosTarget = new THREE.Vector3();
 const _camLookTarget = new THREE.Vector3();
 const _camLookCurrent = new THREE.Vector3(0, 1.4, 0);
 const _dummyObj = new THREE.Object3D();
+const _bgNormalColor = new THREE.Color('#060a13');
+const _bgRageColor = new THREE.Color('#2d0509');
 
 function detectSoftwareGl(): boolean {
   if (typeof document === 'undefined') return false;
@@ -244,8 +283,16 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
         baseDur = 1750;
       } else if (ev.move === 'FOODIE_FOOD_TOWER') {
         baseDur = 2150;
-      } else if (ev.move === 'SAMURAI_SLICE_BALL') {
+      } else if (ev.move === 'SAMURAI_SLICE_BALL' || ev.move === 'CHAINSAW_DASH_SAW') {
         baseDur = 1950;
+      } else if (
+        ev.move === 'ALIEN_BACKUP_UFO' ||
+        ev.move === 'ALIEN_BALDY_DUNK' ||
+        ev.move === 'ALIEN_CARO_KANN_DESTROYER'
+      ) {
+        baseDur = 2150;
+      } else if (ev.move === 'CHAINSAW_TIME_OUT') {
+        baseDur = ev.timeOutVariant === 'THROW_AT_BALDY' ? 2350 : 2150;
       } else if (ev.move === 'BULL_METEOR_DUNK') {
         baseDur = 1950;
       } else if (ev.move === 'BLOCK') {
@@ -350,6 +397,7 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
 
     // Realistic Arena Stadium + Varnished Hardwood Court
     const stadium = buildArenaStadium(scene, isSoftwareGl, maxAnisotropy);
+    const defaultPerimeterColor = stadium.perimeterMat.color.clone();
 
     // Overhead 3D Hanging Jumbotron
     const jumbotronGroup = new THREE.Group();
@@ -504,6 +552,26 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
     auraBeam.visible = false;
     scene.add(auraBeam);
 
+    // Tall Alien Spaceship (UFO) & Glowing Ground Tractor Target Ring
+    const ufoProp = buildAlienSpaceshipProp(!isSoftwareGl);
+    scene.add(ufoProp.root);
+
+    const ufoTargetRingMat = new THREE.MeshBasicMaterial({
+      color: '#a3e635',
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ufoTargetRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.05, 1.32, 32),
+      ufoTargetRingMat
+    );
+    ufoTargetRing.rotation.x = -Math.PI / 2;
+    ufoTargetRing.position.y = 0.04;
+    ufoTargetRing.visible = false;
+    scene.add(ufoTargetRing);
+
     // White Snipe Laser Sight & 3 Holographic Target Rings
     const laserMat = new THREE.MeshBasicMaterial({
       color: '#38bdf8',
@@ -603,6 +671,107 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
     slashArcMesh.visible = false;
     scene.add(slashArcMesh);
 
+    // Tall Alien Destroyer of Caro-Kann: 3D Shout Bubble ("MY GAMBIT! MY LEGACY!"), Gambit Chessboard Seal & Shattered Ball Shards
+    const shoutCanvas = document.createElement('canvas');
+    shoutCanvas.width = 768;
+    shoutCanvas.height = 220;
+    const shoutCtx = shoutCanvas.getContext('2d');
+    if (shoutCtx) {
+      shoutCtx.clearRect(0, 0, 768, 220);
+      shoutCtx.fillStyle = 'rgba(6, 78, 59, 0.94)';
+      shoutCtx.strokeStyle = '#fbbf24';
+      shoutCtx.lineWidth = 10;
+      shoutCtx.beginPath();
+      shoutCtx.roundRect(18, 14, 732, 162, 28);
+      shoutCtx.fill();
+      shoutCtx.stroke();
+      // Speech tail
+      shoutCtx.beginPath();
+      shoutCtx.moveTo(356, 174);
+      shoutCtx.lineTo(384, 212);
+      shoutCtx.lineTo(416, 174);
+      shoutCtx.closePath();
+      shoutCtx.fill();
+      shoutCtx.stroke();
+
+      shoutCtx.fillStyle = '#fef08a';
+      shoutCtx.font = '900 60px "Barlow Condensed", sans-serif';
+      shoutCtx.textAlign = 'center';
+      shoutCtx.textBaseline = 'middle';
+      shoutCtx.fillText('MY GAMBIT!! MY LEGACY!!', 384, 96);
+    }
+    const shoutTex = new THREE.CanvasTexture(shoutCanvas);
+    shoutTex.colorSpace = THREE.SRGBColorSpace;
+    shoutTex.anisotropy = maxAnisotropy;
+    const shoutSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: shoutTex,
+        transparent: true,
+        depthTest: false,
+      })
+    );
+    shoutSprite.scale.set(4.6, 1.32, 1);
+    shoutSprite.renderOrder = 20;
+    shoutSprite.visible = false;
+    scene.add(shoutSprite);
+
+    const chessCanvas = document.createElement('canvas');
+    chessCanvas.width = 512;
+    chessCanvas.height = 512;
+    const chessCtx = chessCanvas.getContext('2d');
+    if (chessCtx) {
+      const sq = 512 / 6;
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 6; c++) {
+          chessCtx.fillStyle = (r + c) % 2 === 0 ? '#064e3b' : '#a3e635';
+          chessCtx.fillRect(c * sq, r * sq, sq, sq);
+        }
+      }
+      chessCtx.strokeStyle = '#fbbf24';
+      chessCtx.lineWidth = 18;
+      chessCtx.strokeRect(9, 9, 494, 494);
+    }
+    const chessSealTex = new THREE.CanvasTexture(chessCanvas);
+    chessSealTex.colorSpace = THREE.SRGBColorSpace;
+    chessSealTex.anisotropy = maxAnisotropy;
+    const chessSealMat = new THREE.MeshBasicMaterial({
+      map: chessSealTex,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const chessSealMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), chessSealMat);
+    chessSealMesh.rotation.x = -Math.PI / 2;
+    chessSealMesh.position.y = 0.036;
+    chessSealMesh.visible = false;
+    scene.add(chessSealMesh);
+
+    const destroyedShardGeo = new THREE.TetrahedronGeometry(0.115, 0);
+    const destroyedShardMat = new THREE.MeshStandardMaterial({
+      map: ballTex,
+      roughness: 0.45,
+      metalness: 0.15,
+      emissive: '#f97316',
+      emissiveIntensity: 1.15,
+    });
+    const destroyedBallShards = Array.from({ length: 14 }, (_, idx) => {
+      const mesh = new THREE.Mesh(destroyedShardGeo, destroyedShardMat);
+      mesh.visible = false;
+      scene.add(mesh);
+      const angle = (idx / 14) * Math.PI * 2 + (idx % 3) * 0.25;
+      const horiz = 2.6 + (idx % 4) * 1.15;
+      const upVel = 2.4 + (idx % 5) * 0.95;
+      return {
+        mesh,
+        vx: Math.cos(angle) * horiz,
+        vy: upVel,
+        vz: Math.sin(angle) * horiz,
+        rx: (idx % 2 === 0 ? 1 : -1) * (8 + idx),
+        ry: (idx % 3 === 0 ? 1 : -1) * (7 + idx * 0.7),
+      };
+    });
+
     const ballShadowMat = new THREE.MeshBasicMaterial({
       color: '#000000',
       transparent: true,
@@ -699,11 +868,76 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
     let foodTowerEatStep = -1;
     let fartLaunchBurstId = -1;
     let samuraiSlashBurstId = -1;
+    let ufoBeamBurstId = -1;
+    let caroKannShatterBurstId = -1;
+    let chainsawSparkBurstId = -1;
+    let baldyMadBurstId = -1;
+    let timeOutCrashBurstId = -1;
+    let lastBattlePulseSeq = 0;
     let crowdExciteTimer = 0;
     let rimFlashTimer = 0;
     let rimDipLeft = 0;
     let rimDipRight = 0;
     let shakeAmt = 0;
+
+    // Interactive UFO Piloting State + Keyboard Input Tracker
+    const ufoPilot = {
+      wasActive: false,
+      pos: new THREE.Vector3(0, 4.7, 0),
+      vel: new THREE.Vector3(0, 0, 0),
+      hasBall: false,
+      shotFlying: false,
+      shotT: 0,
+      shotStart: new THREE.Vector3(),
+      lastActionSeq: 0,
+      lastStatusKey: '',
+    };
+    const ufoKeys = {
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      ascend: false,
+      descend: false,
+      actionTriggered: false,
+    };
+    const onUfoKeyDown = (e: KeyboardEvent) => {
+      if (!propsRef.current.ufoPilotActor || propsRef.current.paused) return;
+      const k = e.key.toLowerCase();
+      if (k === 'w' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        ufoKeys.forward = true;
+      } else if (k === 's' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        ufoKeys.backward = true;
+      } else if (k === 'a' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        ufoKeys.left = true;
+      } else if (k === 'd' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        ufoKeys.right = true;
+      } else if (k === 'e') {
+        e.preventDefault();
+        ufoKeys.ascend = true;
+      } else if (k === 'q') {
+        e.preventDefault();
+        ufoKeys.descend = true;
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        if (!e.repeat) ufoKeys.actionTriggered = true;
+      }
+    };
+    const onUfoKeyUp = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (k === 'w' || e.key === 'ArrowUp') ufoKeys.forward = false;
+      else if (k === 's' || e.key === 'ArrowDown') ufoKeys.backward = false;
+      else if (k === 'a' || e.key === 'ArrowLeft') ufoKeys.left = false;
+      else if (k === 'd' || e.key === 'ArrowRight') ufoKeys.right = false;
+      else if (k === 'e') ufoKeys.ascend = false;
+      else if (k === 'q') ufoKeys.descend = false;
+    };
+    window.addEventListener('keydown', onUfoKeyDown);
+    window.addEventListener('keyup', onUfoKeyUp);
 
     // Seed initial world positions
     homeRig.root.position.set(4.2, 0, 0.8);
@@ -835,7 +1069,9 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
       // Hide transient FX & reset ball visibility/scale
       shadowClones.forEach((sc) => {
         sc.group.visible = false;
+        sc.mat.color.set('#818cf8');
       });
+      baldyRig.auraMat.color.set('#f87171');
       baldyClones.forEach((bc) => {
         bc.root.visible = false;
       });
@@ -848,18 +1084,58 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
       slashArcMesh.visible = false;
       auraBeam.visible = false;
       laserBeam.visible = false;
+      laserMat.color.set('#38bdf8');
       sniperRingOuter.visible = false;
       sniperRingInner.visible = false;
       sniperRingMid.visible = false;
+      sniperRingMat.color.set('#38bdf8');
+      ufoProp.root.visible = false;
+      ufoTargetRing.visible = false;
+      shoutSprite.visible = false;
+      chessSealMesh.visible = false;
+      destroyedBallShards.forEach((s) => {
+        s.mesh.visible = false;
+      });
       ballMesh.visible = true;
       let ballScale = 1.0;
       ballHalo.visible = false;
       ballMat.emissive.set('#000000');
       ballMat.emissiveIntensity = 0;
-      fxLight.intensity = THREE.MathUtils.damp(fxLight.intensity, 0, 6, dt);
-      stadium.perimeterMat.opacity = THREE.MathUtils.damp(stadium.perimeterMat.opacity, 0.35, 5, dt);
+      const isRageRed =
+        Boolean(cur.rageRedActive) ||
+        Boolean(cur.baldyBattleState?.active) ||
+        Boolean(activeAnimRef.current?.event.rageRedScreen);
+      const skyLerp = Math.min(1, dt * 8);
+      (scene.background as THREE.Color).lerp(
+        isRageRed ? _bgRageColor : _bgNormalColor,
+        skyLerp
+      );
+      if (scene.fog instanceof THREE.FogExp2) {
+        scene.fog.color.lerp(isRageRed ? _bgRageColor : _bgNormalColor, skyLerp);
+      }
 
-      // Sync Heavy Foodie physique (massive frame & belly!) + Retired Samurai gear
+      fxLight.intensity = THREE.MathUtils.damp(fxLight.intensity, 0, 6, dt);
+      if (isRageRed) {
+        stadium.perimeterMat.color.set('#ef4444');
+        stadium.perimeterMat.opacity = THREE.MathUtils.damp(
+          stadium.perimeterMat.opacity,
+          0.92,
+          8,
+          dt
+        );
+      } else {
+        if (!activeAnimRef.current && !cur.ufoPilotActor) {
+          stadium.perimeterMat.color.lerp(defaultPerimeterColor, skyLerp);
+        }
+        stadium.perimeterMat.opacity = THREE.MathUtils.damp(
+          stadium.perimeterMat.opacity,
+          0.35,
+          5,
+          dt
+        );
+      }
+
+      // Sync Heavy Foodie physique, Retired Samurai gear, Tall Alien height & Chainsaw Dasher gear
       let homeBellyBoost = 1.0;
       let awayBellyBoost = 1.0;
       setRigHeavyFoodie(homeRig, cur.player1Maestro === 'FOODIE', homeBellyBoost);
@@ -873,6 +1149,16 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
         awayRig,
         cur.gameMode === 'CHALLENGE' && cur.opponentMaestro === 'RETIRED_SAMURAI',
         false
+      );
+      setRigTallAlien(homeRig, cur.player1Maestro === 'TALL_ALIEN');
+      setRigTallAlien(
+        awayRig,
+        cur.gameMode === 'CHALLENGE' && cur.opponentMaestro === 'TALL_ALIEN'
+      );
+      setRigChainsawDasher(homeRig, cur.player1Maestro === 'CHAINSAW_DASHER');
+      setRigChainsawDasher(
+        awayRig,
+        cur.gameMode === 'CHALLENGE' && cur.opponentMaestro === 'CHAINSAW_DASHER'
       );
 
       const tSec = nowMs * 0.001;
@@ -972,29 +1258,42 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
           const targetHoop = isP1Actor ? rightHoop : leftHoop;
           const targetRim = targetHoop.rimWorldPos;
 
-          const startX = isP1Actor
-            ? ev.move === 'THREE_POINT' ||
-              ev.move === 'SNIPE_LASER_THREE' ||
-              ev.move === 'SUPER_SHOOT' ||
-              ev.move === 'HUSS_HUSS_HUSS' ||
-              ev.move === 'FOODIE_EAT_BALL' ||
-              ev.move === 'FOODIE_FOOD_TOWER' ||
-              ev.move === 'SAMURAI_SLICE_BALL'
-              ? 4.0
-              : ev.move === 'FREE_THROW'
-                ? 7.2
-                : ev.move === 'SHADOW_PHANTOM'
-                  ? 5.2
-                  : advX
-            : ev.move === 'THREE_POINT' ||
-                ev.move === 'SNIPE_LASER_THREE' ||
-                ev.move === 'SUPER_SHOOT' ||
-                ev.move === 'HUSS_HUSS_HUSS' ||
-                ev.move === 'FOODIE_EAT_BALL' ||
-                ev.move === 'FOODIE_FOOD_TOWER' ||
-                ev.move === 'SAMURAI_SLICE_BALL'
-              ? -4.0
-              : -5.4;
+          const startX =
+            ev.move === 'CHAINSAW_TIME_OUT' && ev.timeOutVariant === 'HALF_COURT_SHOT'
+              ? 0
+              : isP1Actor
+                ? ev.move === 'THREE_POINT' ||
+                  ev.move === 'SNIPE_LASER_THREE' ||
+                  ev.move === 'SUPER_SHOOT' ||
+                  ev.move === 'HUSS_HUSS_HUSS' ||
+                  ev.move === 'FOODIE_EAT_BALL' ||
+                  ev.move === 'FOODIE_FOOD_TOWER' ||
+                  ev.move === 'SAMURAI_SLICE_BALL' ||
+                  ev.move === 'ALIEN_BACKUP_UFO' ||
+                  ev.move === 'ALIEN_BALDY_DUNK' ||
+                  ev.move === 'ALIEN_CARO_KANN_DESTROYER' ||
+                  ev.move === 'CHAINSAW_DASH_SAW' ||
+                  ev.move === 'CHAINSAW_TIME_OUT'
+                  ? 4.0
+                  : ev.move === 'FREE_THROW'
+                    ? 7.2
+                    : ev.move === 'SHADOW_PHANTOM'
+                      ? 5.2
+                      : advX
+                : ev.move === 'THREE_POINT' ||
+                    ev.move === 'SNIPE_LASER_THREE' ||
+                    ev.move === 'SUPER_SHOOT' ||
+                    ev.move === 'HUSS_HUSS_HUSS' ||
+                    ev.move === 'FOODIE_EAT_BALL' ||
+                    ev.move === 'FOODIE_FOOD_TOWER' ||
+                    ev.move === 'SAMURAI_SLICE_BALL' ||
+                    ev.move === 'ALIEN_BACKUP_UFO' ||
+                    ev.move === 'ALIEN_BALDY_DUNK' ||
+                    ev.move === 'ALIEN_CARO_KANN_DESTROYER' ||
+                    ev.move === 'CHAINSAW_DASH_SAW' ||
+                    ev.move === 'CHAINSAW_TIME_OUT'
+                  ? -4.0
+                  : -5.4;
 
           actorRig.tPos.set(startX, 0, 0.35 * dir);
           defRig.tPos.set(startX + dir * 2.2, 0, -0.5 * dir);
@@ -1037,7 +1336,110 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
           const hasBaldyBounce = Boolean(ev.baldyBouncedActor) && !ev.isReplay;
           const moveP = hasBaldyKick || hasBaldyBounce ? Math.min(1, p / 0.34) : p;
 
-          if (ev.move === 'FOODIE_FOOD_TOWER' && ev.success) {
+          if (ev.move === 'ALIEN_BACKUP_UFO' && ev.success) {
+            // TALL ALIEN BACK UP (AI Turn or Instant Replay): UFO warps in, tractor-steals ball, blasts into net!
+            showTrail = true;
+            trailColor = '#a3e635';
+            stadium.perimeterMat.color.set('#a3e635');
+            stadium.perimeterMat.opacity = 0.85;
+
+            const stealX = defRig.root.position.x;
+            const stealZ = defRig.root.position.z;
+            const shootSpotX = targetRim.x - dir * 3.8;
+            const shootSpotZ = 0;
+
+            ufoProp.root.visible = true;
+            ufoProp.ringGroup.rotation.y = tSec * 3.8;
+            ufoTargetRing.visible = moveP < 0.72;
+
+            actorRig.tPos.set(startX, 0, 0.35 * dir);
+            actorRig.tRArmZ = dir * 2.75;
+            actorRig.tLArmZ = dir * 1.4;
+
+            if (moveP < 0.36) {
+              // Phase 1: UFO descends over the opponent & locks tractor beam onto the ball!
+              const sp = easeOutCubic(moveP / 0.36);
+              const ufoX = THREE.MathUtils.lerp(startX - dir * 3.0, stealX, sp);
+              const ufoY = THREE.MathUtils.lerp(11.5, 4.7, sp);
+              const ufoZ = THREE.MathUtils.lerp(-2.5, stealZ, sp);
+              ufoProp.root.position.set(ufoX, ufoY, ufoZ);
+              ufoProp.root.rotation.set(0, 0, -dir * 0.14 * (1 - sp));
+              ufoProp.tractorMat.opacity = 0.25 + sp * 0.32;
+              ufoProp.tractorMat.color.set('#a3e635');
+              ufoTargetRing.position.set(ufoX, 0.04, ufoZ);
+              ufoTargetRingMat.color.set('#a3e635');
+
+              ballPosX = stealX - dir * 0.4;
+              ballPosZ = stealZ;
+              ballPosY = BALL_R + Math.abs(Math.sin(tSec * 6)) * 0.45;
+            } else if (moveP < 0.68) {
+              // Phase 2: Tractor beam snatches ball into UFO & zooms toward target rim!
+              const fp = easeInOutCubic((moveP - 0.36) / 0.32);
+              const ufoX = THREE.MathUtils.lerp(stealX, shootSpotX, fp);
+              const ufoY = 4.7 + Math.sin(fp * Math.PI) * 0.45;
+              const ufoZ = THREE.MathUtils.lerp(stealZ, shootSpotZ, fp);
+              ufoProp.root.position.set(ufoX, ufoY, ufoZ);
+              ufoProp.root.rotation.set(0, 0, -dir * 0.22 * Math.sin(fp * Math.PI));
+              ufoProp.tractorMat.opacity = 0.52;
+              ufoProp.tractorMat.color.set('#c084fc');
+              ufoTargetRing.position.set(ufoX, 0.04, ufoZ);
+
+              const liftT = Math.min(1, fp * 2.4);
+              ballPosX = ufoX;
+              ballPosZ = ufoZ;
+              ballPosY = THREE.MathUtils.lerp(1.2, ufoY - 0.55, liftT);
+              ballMat.emissive.set('#a3e635');
+              ballMat.emissiveIntensity = 1.6;
+              fxLight.position.set(ufoX, ufoY - 0.8, ufoZ);
+              fxLight.color.set('#a3e635');
+              fxLight.intensity = 6.5;
+
+              if (ufoBeamBurstId !== ev.id) {
+                ufoBeamBurstId = ev.id;
+                spawnBurst(_v1.set(stealX, 1.4, stealZ), '#a3e635', 26, 5.2);
+                spawnShockwave(_v2.set(stealX, 0.05, stealZ), '#a3e635', 4.4);
+              }
+            } else if (moveP < 0.89) {
+              // Phase 3: UFO aims cosmic laser & blasts ball straight into the net!
+              const st = easeInOutCubic((moveP - 0.68) / 0.21);
+              ufoProp.root.position.set(shootSpotX, 4.7, shootSpotZ);
+              ufoProp.root.rotation.set(0, 0, 0);
+              ufoProp.tractorMat.opacity = 0.16;
+
+              ballPosX = THREE.MathUtils.lerp(shootSpotX, targetRim.x, st);
+              ballPosZ = THREE.MathUtils.lerp(shootSpotZ, 0, st);
+              ballPosY = THREE.MathUtils.lerp(4.1, RIM_Y + 0.2, st) + Math.sin(st * Math.PI) * 1.1;
+              ballMat.emissive.set('#a3e635');
+              ballMat.emissiveIntensity = 1.9;
+              fxLight.position.set(ballPosX, ballPosY, ballPosZ);
+              fxLight.color.set('#a3e635');
+              fxLight.intensity = 6.0;
+            } else {
+              // Phase 4: Swish & Alien Fireworks!
+              const nt = (moveP - 0.89) / 0.11;
+              ufoProp.root.position.set(shootSpotX, 4.9 + nt * 1.4, shootSpotZ);
+              ufoProp.tractorMat.opacity = 0.08;
+              ballPosX = targetRim.x;
+              ballPosZ = 0;
+              ballPosY = Math.max(BALL_R, RIM_Y - nt * 2.8);
+              targetHoop.netGroup.scale.set(1.34, 0.82, 1.34);
+
+              if (burstFiredId !== ev.id) {
+                burstFiredId = ev.id;
+                crowdExciteTimer = 2.1;
+                rimFlashTimer = 0.9;
+                rimFlashMat.color.set('#a3e635');
+                rimFlashRing.position.set(targetRim.x, RIM_Y + 0.05, 0);
+                shakeAmt = 0.36;
+                if (isP1Actor) rimDipRight = 0.26;
+                else rimDipLeft = 0.26;
+                spawnBurst(targetRim, '#a3e635', 34, 6.6);
+                spawnBurst(targetRim, '#c084fc', 24, 5.4);
+                spawnShockwave(_v1.set(targetRim.x, 0.05, 0), '#a3e635', 5.8);
+                spawnShockwave(_v1.set(targetRim.x, 0.08, 0), '#c084fc', 3.8);
+              }
+            }
+          } else if (ev.move === 'FOODIE_FOOD_TOWER' && ev.success) {
             // FOODIE: BUILD GIANT FOOD TOWER -> EAT ALL 5 LAYERS -> MEGA FART ROCKET INTO THE AIR!
             showTrail = true;
             trailColor = '#84cc16';
@@ -1527,6 +1929,711 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
                 }
               }
             }
+          } else if (ev.move === 'CHAINSAW_DASH_SAW' && ev.success) {
+            // CHAINSAW DASHER: Dash Saw — Chainsaw rev & dash-dodge past opponent, then backflip 3-point shot!
+            showTrail = true;
+            trailColor = '#facc15';
+            stadium.perimeterMat.color.set('#fb923c');
+            stadium.perimeterMat.opacity = 0.85;
+
+            const dashEndX = startX + dir * 4.4;
+            const dodgeZ = 2.65 * dir;
+
+            if (moveP < 0.36) {
+              // Phase 1: Chainsaw revs with sparks, player S-curve dashes cleanly around defender!
+              const dt1 = easeInOutCubic(moveP / 0.36);
+              const px = THREE.MathUtils.lerp(startX, dashEndX, dt1);
+              const pz = Math.sin(dt1 * Math.PI) * dodgeZ + 0.35 * dir * (1 - dt1);
+              actorRig.tPos.set(px, 0, pz);
+              actorRig.tTorsoZ = -dir * 0.36;
+              actorRig.tRArmZ = dir * 1.95;
+              actorRig.tLArmZ = -dir * 0.45;
+              actorRig.tRElbowZ = 0.14;
+              actorRig.tLLegZ = Math.sin(dt1 * Math.PI * 5) * 0.65;
+              actorRig.tRLegZ = -Math.sin(dt1 * Math.PI * 5) * 0.65;
+
+              // Defender lunges & whiffs completely!
+              defRig.tPos.set(startX + dir * 2.1, 0, -0.85 * dir);
+              defRig.tTorsoZ = dir * 0.38;
+              defRig.tPitch = -dir * 0.28 * dt1;
+              defRig.tLArmZ = 1.4;
+              defRig.tRArmZ = -1.4;
+
+              // Orange/yellow speed ghosts trail behind the Chainsaw Dasher
+              shadowClones.forEach((sc, idx) => {
+                sc.group.visible = true;
+                sc.mat.color.set(idx % 2 === 0 ? '#facc15' : '#fb923c');
+                const lag = (idx + 1) * 0.12;
+                const lt = Math.max(0, dt1 - lag);
+                sc.group.position.set(
+                  THREE.MathUtils.lerp(startX, dashEndX, lt),
+                  0,
+                  Math.sin(lt * Math.PI) * dodgeZ + 0.35 * dir * (1 - lt)
+                );
+                sc.group.rotation.y = actorRig.root.rotation.y;
+                sc.mat.opacity = 0.55 - idx * 0.1;
+              });
+
+              ballPosX = px + dir * 0.35;
+              ballPosZ = pz - 0.32 * dir;
+              ballPosY = 1.25;
+
+              if (chainsawSparkBurstId !== ev.id && moveP > 0.08) {
+                chainsawSparkBurstId = ev.id;
+                shakeAmt = 0.22;
+                spawnBurst(_v1.set(startX + dir * 0.8, 0.9, 0.35 * dir), '#facc15', 24, 5.8);
+                spawnBurst(_v1.set(startX + dir * 0.8, 0.9, 0.35 * dir), '#fb923c', 18, 4.6);
+                spawnShockwave(_v2.set(startX, 0.05, 0.35 * dir), '#fb923c', 4.2);
+              }
+            } else if (moveP < 0.72) {
+              // Phase 2: Full 360-degree BACKFLIP jump shot while releasing the fiery ball mid-flip!
+              const ft = (moveP - 0.36) / 0.36;
+              const jumpY = Math.sin(ft * Math.PI) * 2.45;
+              actorRig.tPos.set(dashEndX, jumpY, 0.2 * dir);
+              actorRig.tPitch = dir * ft * Math.PI * 2;
+              actorRig.tTorsoZ = dir * 0.25;
+              actorRig.tLKneeZ = -0.85;
+              actorRig.tRKneeZ = -0.85;
+              actorRig.tRArmZ = dir * 2.65;
+              actorRig.tLArmZ = dir * 2.35;
+
+              // Stunned defender stays tripped up behind
+              defRig.tPos.set(startX + dir * 2.0, 0, -0.95 * dir);
+              defRig.tPitch = -dir * 0.42;
+
+              auraBeam.visible = true;
+              auraBeam.position.set(dashEndX, jumpY + 1.1, 0.2 * dir);
+              auraBeamMat.color.set('#fb923c');
+              auraBeamMat.opacity = Math.sin(ft * Math.PI) * 0.35;
+
+              if (moveP < 0.54) {
+                ballPosX = dashEndX + dir * 0.32;
+                ballPosZ = 0.2 * dir;
+                ballPosY = jumpY + 1.85;
+              } else {
+                const bt = easeInOutCubic((moveP - 0.54) / 0.34);
+                ballPosX = THREE.MathUtils.lerp(dashEndX + dir * 0.32, targetRim.x, bt);
+                ballPosZ = THREE.MathUtils.lerp(0.2 * dir, 0, bt);
+                ballPosY = THREE.MathUtils.lerp(3.2, RIM_Y + 0.2, bt) + Math.sin(bt * Math.PI) * 2.3;
+                ballMat.emissive.set('#fb923c');
+                ballMat.emissiveIntensity = 1.9;
+                fxLight.position.set(ballPosX, ballPosY, ballPosZ);
+                fxLight.color.set('#facc15');
+                fxLight.intensity = 6.0;
+              }
+            } else {
+              // Phase 3: Dasher lands heroically as shot rockets through the hoop!
+              const lt = easeOutCubic(Math.min(1, (moveP - 0.72) / 0.16));
+              actorRig.tPos.set(dashEndX, 0, 0.2 * dir);
+              actorRig.tPitch = 0;
+              actorRig.tLArmZ = dir * 1.4;
+              actorRig.tRArmZ = dir * 2.2;
+
+              if (moveP < 0.88) {
+                const bt = easeInOutCubic((moveP - 0.54) / 0.34);
+                ballPosX = THREE.MathUtils.lerp(dashEndX + dir * 0.32, targetRim.x, bt);
+                ballPosZ = THREE.MathUtils.lerp(0.2 * dir, 0, bt);
+                ballPosY = THREE.MathUtils.lerp(3.2, RIM_Y + 0.2, bt) + Math.sin(bt * Math.PI) * 2.3;
+                ballMat.emissive.set('#fb923c');
+                ballMat.emissiveIntensity = 1.9;
+              } else {
+                const nt = (moveP - 0.88) / 0.12;
+                ballPosX = targetRim.x;
+                ballPosZ = 0;
+                ballPosY = Math.max(BALL_R, RIM_Y - nt * 2.8);
+                targetHoop.netGroup.scale.set(1.28, 0.84, 1.28);
+                if (burstFiredId !== ev.id) {
+                  burstFiredId = ev.id;
+                  crowdExciteTimer = 2.0;
+                  rimFlashTimer = 0.85;
+                  rimFlashMat.color.set('#facc15');
+                  rimFlashRing.position.set(targetRim.x, RIM_Y + 0.05, 0);
+                  if (isP1Actor) rimDipRight = 0.22;
+                  else rimDipLeft = 0.22;
+                  shakeAmt = 0.3;
+                  spawnBurst(targetRim, '#facc15', 42, 6.4);
+                  spawnBurst(targetRim, '#fb923c', 26, 5.2);
+                  spawnShockwave(_v1.set(targetRim.x, 0.05, 0), '#facc15', 5.6);
+                  spawnShockwave(_v1.set(targetRim.x, 0.08, 0), '#fb923c', 3.6);
+                }
+              }
+              void lt;
+            }
+          } else if (ev.move === 'ALIEN_BALDY_DUNK' && ev.success) {
+            // TALL ALIEN: Mad Baldy Beam — fires cosmic beam at Baldy, turning him furious to slam dunk for the team!
+            showTrail = true;
+            trailColor = '#ef4444';
+            stadium.perimeterMat.color.set('#a3e635');
+            stadium.perimeterMat.opacity = 0.85;
+
+            const baldyHomeX = 3.2;
+            const baldyHomeZ = -7.1;
+            const takeoffX = targetRim.x - dir * 4.2;
+            const landX = targetRim.x - dir * 0.9;
+
+            actorRig.tPos.set(startX, 0, 0.35 * dir);
+            actorRig.tYaw = Math.atan2(-(baldyHomeZ - 0.35 * dir), baldyHomeX - startX);
+            actorRig.tRArmZ = dir * 2.25;
+
+            if (moveP < 0.30) {
+              // Phase 1: Tall Alien blasts a cosmic mind-control beam right into Baldy's dome!
+              const bp = moveP / 0.30;
+              const beamStart = _v1.set(startX + dir * 0.35, 2.35, 0.35 * dir);
+              const beamEnd = _v2.set(baldyHomeX, 1.85, baldyHomeZ);
+              const diff = beamEnd.clone().sub(beamStart);
+              const dist = diff.length();
+
+              laserBeam.visible = true;
+              laserBeam.position.copy(beamStart).addScaledVector(diff, 0.5);
+              laserBeam.scale.set(1.6, dist, 1.6);
+              laserBeam.quaternion.setFromUnitVectors(_vUp, diff.normalize());
+              laserMat.color.set('#e879f9');
+              laserMat.opacity = 0.92;
+
+              sniperRingMid.visible = true;
+              sniperRingMat.color.set('#a3e635');
+              sniperRingMid.position.lerpVectors(beamStart, _v2.set(baldyHomeX, 1.85, baldyHomeZ), bp);
+              sniperRingMid.lookAt(baldyHomeX, 1.85, baldyHomeZ);
+              sniperRingMid.rotateZ(tSec * 8);
+
+              baldyRig.tPos.set(baldyHomeX, 0, baldyHomeZ);
+              baldyRig.tTorsoZ = Math.sin(tSec * 30) * 0.25;
+              baldyRig.tLArmZ = 2.3;
+              baldyRig.tRArmZ = -2.3;
+              baldyRig.auraMat.color.set('#ef4444');
+
+              ballPosX = startX + dir * 0.4;
+              ballPosZ = 0.35 * dir;
+              ballPosY = 1.4;
+
+              fxLight.position.set(baldyHomeX, 2.0, baldyHomeZ);
+              fxLight.color.set('#e879f9');
+              fxLight.intensity = 6.5;
+            } else if (moveP < 0.48) {
+              // Phase 2: Baldy turns bright RAGE RED & storms onto court as Tall Alien passes him the ball!
+              const rp = easeInOutCubic((moveP - 0.30) / 0.18);
+              baldyRig.auraMat.color.set('#ef4444');
+              baldyRig.tPos.set(
+                THREE.MathUtils.lerp(baldyHomeX, takeoffX, rp),
+                Math.abs(Math.sin(rp * Math.PI * 3)) * 0.25,
+                THREE.MathUtils.lerp(baldyHomeZ, 0, rp)
+              );
+              baldyRig.tYaw = isP1Actor ? 0 : Math.PI;
+              baldyRig.tTorsoZ = -dir * 0.35;
+              baldyRig.tLLegZ = Math.sin(rp * Math.PI * 5) * 0.65;
+              baldyRig.tRLegZ = -Math.sin(rp * Math.PI * 5) * 0.65;
+              baldyRig.tRArmZ = dir * 1.9;
+              baldyRig.tLArmZ = dir * 1.9;
+
+              auraBeam.visible = true;
+              auraBeam.position.set(baldyRig.root.position.x, 1.7, baldyRig.root.position.z);
+              auraBeamMat.color.set('#ef4444');
+              auraBeamMat.opacity = 0.45;
+
+              ballPosX = THREE.MathUtils.lerp(startX + dir * 0.4, baldyRig.root.position.x, rp);
+              ballPosZ = THREE.MathUtils.lerp(0.35 * dir, baldyRig.root.position.z, rp);
+              ballPosY = 1.55 + Math.sin(rp * Math.PI) * 1.25;
+              ballMat.emissive.set('#ef4444');
+              ballMat.emissiveIntensity = 1.5;
+
+              if (baldyMadBurstId !== ev.id) {
+                baldyMadBurstId = ev.id;
+                shakeAmt = 0.32;
+                spawnBurst(_v1.set(baldyHomeX, 1.4, baldyHomeZ), '#ef4444', 28, 6.0);
+                spawnBurst(_v1.set(baldyHomeX, 1.4, baldyHomeZ), '#a3e635', 16, 4.8);
+                spawnShockwave(_v2.set(baldyHomeX, 0.05, baldyHomeZ), '#ef4444', 4.6);
+              }
+            } else if (moveP < 0.86) {
+              // Phase 3: Furious Baldy flies 2.85m into the air & THROWS DOWN A MONSTER DUNK!
+              const dp = (moveP - 0.48) / 0.38;
+              const edp = easeOutCubic(dp);
+              baldyRig.auraMat.color.set('#ef4444');
+              baldyRig.tPos.set(
+                THREE.MathUtils.lerp(takeoffX, landX, edp),
+                Math.sin(dp * Math.PI * 0.78) * 2.85,
+                0
+              );
+              baldyRig.tYaw = (isP1Actor ? 0 : Math.PI) + edp * Math.PI * 2;
+              baldyRig.tTorsoZ = -dir * 0.32;
+              baldyRig.tRArmZ = dir * (2.9 - dp * 0.7);
+              baldyRig.tLArmZ = dir * (2.6 - dp * 0.6);
+              baldyRig.tLKneeZ = -0.5;
+              baldyRig.tRKneeZ = -0.5;
+
+              // Defender dives clear of furious Baldy!
+              defRig.tPos.set(takeoffX + dir * 1.2, 0, 2.3);
+              defRig.tTorsoZ = dir * 0.3;
+
+              auraBeam.visible = true;
+              auraBeam.position.set(baldyRig.root.position.x, baldyRig.root.position.y + 1.3, 0);
+              auraBeamMat.color.set('#ef4444');
+              auraBeamMat.opacity = 0.42;
+
+              ballPosX = THREE.MathUtils.lerp(
+                baldyRig.root.position.x + dir * 0.35,
+                targetRim.x,
+                Math.min(1, edp * 1.15)
+              );
+              ballPosZ = 0;
+              ballPosY = baldyRig.tPos.y + 1.85;
+              ballMat.emissive.set('#ef4444');
+              ballMat.emissiveIntensity = 1.9;
+              fxLight.position.set(ballPosX, ballPosY, 0);
+              fxLight.color.set('#ef4444');
+              fxLight.intensity = 7.0;
+            } else {
+              // Phase 4: Rim-shattering dunk impact & explosion!
+              const lt = easeOutCubic((moveP - 0.86) / 0.14);
+              baldyRig.auraMat.color.set('#ef4444');
+              baldyRig.tPos.set(landX, Math.max(0, 1.4 * (1 - lt * 1.4)), 0);
+              baldyRig.tYaw = isP1Actor ? 0 : Math.PI;
+              baldyRig.tRArmZ = dir * 2.2;
+              baldyRig.tLArmZ = dir * 2.2;
+              defRig.tPos.set(takeoffX + dir * 1.2, 0, 2.3);
+
+              ballPosX = targetRim.x;
+              ballPosZ = 0;
+              ballPosY = Math.max(BALL_R, RIM_Y - lt * 2.8);
+              targetHoop.netGroup.scale.set(1.36, 0.8, 1.36);
+
+              if (burstFiredId !== ev.id) {
+                burstFiredId = ev.id;
+                crowdExciteTimer = 2.2;
+                rimFlashTimer = 0.9;
+                rimFlashMat.color.set('#ef4444');
+                rimFlashRing.position.set(targetRim.x, RIM_Y + 0.05, 0);
+                shakeAmt = 0.56;
+                if (isP1Actor) rimDipRight = 0.36;
+                else rimDipLeft = 0.36;
+
+                spawnBurst(targetRim, '#ef4444', 44, 7.6);
+                spawnBurst(targetRim, '#a3e635', 24, 5.8);
+                spawnShockwave(_v1.set(targetRim.x, 0.05, 0), '#ef4444', 6.8);
+                spawnShockwave(_v1.set(targetRim.x, 0.08, 0), '#a3e635', 4.6);
+              }
+            }
+          } else if (ev.move === 'ALIEN_CARO_KANN_DESTROYER' && ev.success) {
+            // TALL ALIEN: DESTROYER OF CARO-KANN — Yells "MY GAMBIT! MY LEGACY!" and obliterates the basketball!
+            showTrail = true;
+            trailColor = '#10b981';
+            stadium.perimeterMat.color.set('#10b981');
+            stadium.perimeterMat.opacity = 0.9;
+
+            const blastX = startX + dir * 1.45;
+            const blastY = 2.45;
+            const blastZ = 0.25 * dir;
+
+            // Gambit Chessboard Seal glows beneath Tall Alien
+            chessSealMesh.visible = moveP < 0.82;
+            chessSealMesh.position.set(startX, 0.036, 0.35 * dir);
+            chessSealMesh.rotation.z = tSec * 0.65;
+            chessSealMesh.scale.setScalar(0.7 + Math.min(1, moveP * 3) * 0.45);
+            chessSealMat.opacity = moveP < 0.68 ? 0.85 : Math.max(0, 0.85 * (1 - (moveP - 0.68) / 0.14));
+
+            // Floating comic shout plaque above Tall Alien!
+            if (moveP < 0.72) {
+              shoutSprite.visible = true;
+              const pop = moveP < 0.12 ? easeOutCubic(moveP / 0.12) : 1 + Math.sin(tSec * 14) * 0.04;
+              shoutSprite.position.set(
+                actorRig.root.position.x,
+                actorRig.root.position.y + 3.45,
+                actorRig.root.position.z
+              );
+              shoutSprite.scale.set(4.6 * pop, 1.32 * pop, 1);
+            }
+
+            if (moveP < 0.36) {
+              // Phase 1: Tall Alien levitates, raises arms, yells "MY GAMBIT!! MY LEGACY!!" while ball charges with destructive energy
+              const yp = easeOutCubic(moveP / 0.36);
+              actorRig.tPos.set(startX, yp * 0.65, 0.35 * dir);
+              actorRig.tTorsoZ = -dir * 0.12;
+              actorRig.tLArmZ = -dir * 2.25;
+              actorRig.tRArmZ = dir * 2.25;
+
+              auraBeam.visible = true;
+              auraBeam.position.set(startX, 1.75 + yp * 0.65, 0.35 * dir);
+              auraBeamMat.color.set('#10b981');
+              auraBeamMat.opacity = 0.44;
+
+              ballPosX = blastX;
+              ballPosZ = blastZ;
+              ballPosY = THREE.MathUtils.lerp(1.4, blastY, yp);
+              ballScale = 1.0 + yp * 0.42 + Math.sin(tSec * 36) * 0.08;
+              ballMat.emissive.set('#ef4444');
+              ballMat.emissiveIntensity = 0.8 + yp * 1.4;
+
+              sniperRingOuter.visible = true;
+              sniperRingOuter.position.set(blastX, blastY, blastZ);
+              sniperRingOuter.rotation.set(tSec * 5, tSec * 4, 0);
+              sniperRingOuter.scale.setScalar(1.6 - yp * 0.65);
+              sniperRingMat.color.set('#fbbf24');
+
+              fxLight.position.set(blastX, blastY, blastZ);
+              fxLight.color.set('#10b981');
+              fxLight.intensity = 5.5;
+            } else if (moveP < 0.64) {
+              // Phase 2: OBLITERATE THE BALL!! Cosmic blast shatters basketball into 14 flying chunks!
+              const sp = (moveP - 0.36) / 0.28;
+              actorRig.tPos.set(startX, 0.65 * (1 - sp * 0.6), 0.35 * dir);
+              actorRig.tTorsoZ = dir * 0.28;
+              actorRig.tRArmZ = dir * 1.55;
+              actorRig.tLArmZ = dir * 1.55;
+
+              // Opponent blown back covering face!
+              defRig.tPos.set(startX + dir * (2.6 + sp * 1.1), 0, -0.8 * dir);
+              defRig.tTorsoZ = dir * 0.45;
+              defRig.tPitch = -dir * 0.45;
+              defRig.tLArmZ = 1.9;
+              defRig.tRArmZ = -1.9;
+
+              if (sp < 0.22) {
+                const beamOrigin = _v1.set(startX + dir * 0.35, 2.25, 0.35 * dir);
+                const beamDest = _v2.set(blastX, blastY, blastZ);
+                const diff = beamDest.clone().sub(beamOrigin);
+                const dist = Math.max(0.1, diff.length());
+                laserBeam.visible = true;
+                laserBeam.position.copy(beamOrigin).addScaledVector(diff, 0.5);
+                laserBeam.scale.set(2.2, dist, 2.2);
+                laserBeam.quaternion.setFromUnitVectors(_vUp, diff.normalize());
+                laserMat.color.set('#fbbf24');
+                laserMat.opacity = 0.95;
+
+                ballPosX = blastX;
+                ballPosY = blastY;
+                ballPosZ = blastZ;
+                ballScale = 1.48;
+                ballMat.emissive.set('#fbbf24');
+                ballMat.emissiveIntensity = 2.4;
+              } else {
+                // BALL DESTROYED! Hide main ball and scatter all 14 jagged basketball chunks!
+                const elapsedS = ((moveP - 0.42) / 0.46) * 0.95;
+                ballMesh.visible = false;
+                ballPosX = blastX;
+                ballPosY = blastY;
+                ballPosZ = blastZ;
+
+                destroyedBallShards.forEach((s) => {
+                  s.mesh.visible = true;
+                  const sy = Math.max(0.08, blastY + s.vy * elapsedS - 4.9 * elapsedS * elapsedS);
+                  s.mesh.position.set(
+                    blastX + s.vx * elapsedS,
+                    sy,
+                    blastZ + s.vz * elapsedS
+                  );
+                  s.mesh.rotation.set(s.rx * elapsedS, s.ry * elapsedS, elapsedS * 6);
+                });
+
+                if (caroKannShatterBurstId !== ev.id) {
+                  caroKannShatterBurstId = ev.id;
+                  shakeAmt = 0.56;
+                  spawnBurst(_v1.set(blastX, blastY, blastZ), '#fb923c', 36, 7.6);
+                  spawnBurst(_v1.set(blastX, blastY, blastZ), '#10b981', 28, 6.8);
+                  spawnBurst(_v1.set(blastX, blastY, blastZ), '#fbbf24', 22, 6.0);
+                  spawnShockwave(_v2.set(blastX, 0.05, blastZ), '#10b981', 6.8);
+                  spawnShockwave(_v2.set(blastX, blastY, blastZ), '#fbbf24', 4.6, blastY);
+                  fxLight.position.set(blastX, blastY, blastZ);
+                  fxLight.color.set('#fbbf24');
+                  fxLight.intensity = 9.0;
+                }
+              }
+            } else if (moveP < 0.88) {
+              // Phase 3: Shards rain onto court while white-hot destroyed ball core rockets into the hoop!
+              const elapsedS = ((moveP - 0.42) / 0.46) * 0.95;
+              destroyedBallShards.forEach((s) => {
+                s.mesh.visible = true;
+                const sy = Math.max(0.08, blastY + s.vy * elapsedS - 4.9 * elapsedS * elapsedS);
+                s.mesh.position.set(
+                  blastX + s.vx * elapsedS,
+                  sy,
+                  blastZ + s.vz * elapsedS
+                );
+                s.mesh.rotation.set(s.rx * elapsedS, s.ry * elapsedS, elapsedS * 6);
+              });
+
+              actorRig.tPos.set(startX, 0, 0.35 * dir);
+              actorRig.tRArmZ = dir * 2.4;
+              defRig.tPos.set(startX + dir * 3.7, 0, -0.8 * dir);
+              defRig.tPitch = -dir * 0.3;
+
+              const ft = easeInOutCubic((moveP - 0.64) / 0.24);
+              ballMesh.visible = true;
+              ballScale = 0.68;
+              ballPosX = THREE.MathUtils.lerp(blastX, targetRim.x, ft);
+              ballPosZ = THREE.MathUtils.lerp(blastZ, 0, ft);
+              ballPosY = THREE.MathUtils.lerp(blastY, RIM_Y + 0.2, ft) + Math.sin(ft * Math.PI) * 2.6;
+              ballMat.emissive.set('#10b981');
+              ballMat.emissiveIntensity = 2.2;
+              fxLight.position.set(ballPosX, ballPosY, ballPosZ);
+              fxLight.color.set('#10b981');
+              fxLight.intensity = 6.5;
+            } else {
+              // Phase 4: Core explodes through net!
+              const nt = (moveP - 0.88) / 0.12;
+              actorRig.tPos.set(startX, 0, 0.35 * dir);
+              ballMesh.visible = true;
+              ballScale = 0.68;
+              ballPosX = targetRim.x;
+              ballPosZ = 0;
+              ballPosY = Math.max(BALL_R, RIM_Y - nt * 2.8);
+              targetHoop.netGroup.scale.set(1.38, 0.78, 1.38);
+
+              if (burstFiredId !== ev.id) {
+                burstFiredId = ev.id;
+                crowdExciteTimer = 2.3;
+                rimFlashTimer = 0.95;
+                rimFlashMat.color.set('#10b981');
+                rimFlashRing.position.set(targetRim.x, RIM_Y + 0.05, 0);
+                shakeAmt = 0.45;
+                if (isP1Actor) rimDipRight = 0.34;
+                else rimDipLeft = 0.34;
+
+                spawnBurst(targetRim, '#10b981', 38, 7.2);
+                spawnBurst(targetRim, '#fbbf24', 28, 6.0);
+                spawnShockwave(_v1.set(targetRim.x, 0.05, 0), '#10b981', 6.4);
+                spawnShockwave(_v1.set(targetRim.x, 0.08, 0), '#fbbf24', 4.2);
+              }
+            }
+          } else if (ev.move === 'CHAINSAW_TIME_OUT' && ev.success) {
+            // CHAINSAW DASHER: TIME OUT — Screen turns RED, enters rage mode -> Half-Court Rocket OR Throw Opponent at Baldy!
+            showTrail = true;
+            trailColor = '#ef4444';
+            actorRig.auraMat.color.set('#ef4444');
+            stadium.perimeterMat.color.set('#ef4444');
+            stadium.perimeterMat.opacity = 0.94;
+
+            if (ev.timeOutVariant === 'HALF_COURT_SHOT') {
+              // Variant A: Mad Half-Court Crimson Bomb!
+              if (moveP < 0.34) {
+                const rt = moveP / 0.34;
+                actorRig.tPos.set(0, Math.abs(Math.sin(rt * Math.PI * 3)) * 0.18, 0.2 * dir);
+                actorRig.tTorsoZ = Math.sin(tSec * 28) * 0.22;
+                actorRig.tRArmZ = dir * (1.8 + Math.sin(tSec * 24) * 0.35);
+                actorRig.tLArmZ = -dir * 1.4;
+                auraBeam.visible = true;
+                auraBeam.position.set(0, 1.75, 0.2 * dir);
+                auraBeamMat.color.set('#ef4444');
+                auraBeamMat.opacity = 0.55;
+                fxLight.position.set(0, 2.2, 0.2 * dir);
+                fxLight.color.set('#ef4444');
+                fxLight.intensity = 7.0;
+                ballPosX = dir * 0.45;
+                ballPosZ = 0.2 * dir;
+                ballPosY = 1.25;
+                if (chainsawSparkBurstId !== ev.id && moveP > 0.06) {
+                  chainsawSparkBurstId = ev.id;
+                  shakeAmt = 0.28;
+                  spawnBurst(_v1.set(0, 1.1, 0.2 * dir), '#ef4444', 32, 6.2);
+                  spawnBurst(_v1.set(0, 1.1, 0.2 * dir), '#facc15', 16, 4.8);
+                  spawnShockwave(_v2.set(0, 0.05, 0.2 * dir), '#ef4444', 5.2);
+                }
+              } else if (moveP < 0.86) {
+                const st = easeInOutCubic((moveP - 0.34) / 0.52);
+                const jumpY = Math.sin(Math.min(1, st * 1.45) * Math.PI) * 1.65;
+                actorRig.tPos.set(0, jumpY, 0.2 * dir);
+                actorRig.tRArmZ = dir * 2.55;
+                actorRig.tLArmZ = dir * 2.15;
+                auraBeam.visible = true;
+                auraBeam.position.set(0, jumpY + 1.5, 0.2 * dir);
+                auraBeamMat.color.set('#ef4444');
+                auraBeamMat.opacity = 0.45 * (1 - st * 0.5);
+
+                ballPosX = THREE.MathUtils.lerp(dir * 0.35, targetRim.x, st);
+                ballPosZ = THREE.MathUtils.lerp(0.2 * dir, 0, st);
+                ballPosY =
+                  THREE.MathUtils.lerp(2.45, RIM_Y + 0.25, st) + Math.sin(st * Math.PI) * 5.2;
+                ballMat.emissive.set('#ef4444');
+                ballMat.emissiveIntensity = 2.2;
+                fxLight.position.set(ballPosX, ballPosY, ballPosZ);
+                fxLight.color.set('#ef4444');
+                fxLight.intensity = 7.5;
+              } else {
+                const nt = (moveP - 0.86) / 0.14;
+                actorRig.tPos.set(0, 0, 0.2 * dir);
+                actorRig.tRArmZ = dir * 2.3;
+                ballPosX = targetRim.x;
+                ballPosZ = 0;
+                ballPosY = Math.max(BALL_R, RIM_Y - nt * 2.8);
+                targetHoop.netGroup.scale.set(1.36, 0.8, 1.36);
+                if (burstFiredId !== ev.id) {
+                  burstFiredId = ev.id;
+                  crowdExciteTimer = 2.2;
+                  rimFlashTimer = 0.9;
+                  rimFlashMat.color.set('#ef4444');
+                  rimFlashRing.position.set(targetRim.x, RIM_Y + 0.05, 0);
+                  if (isP1Actor) rimDipRight = 0.32;
+                  else rimDipLeft = 0.32;
+                  shakeAmt = 0.45;
+                  spawnBurst(targetRim, '#ef4444', 46, 7.2);
+                  spawnBurst(targetRim, '#facc15', 24, 5.6);
+                  spawnShockwave(_v1.set(targetRim.x, 0.05, 0), '#ef4444', 6.4);
+                  spawnShockwave(_v1.set(targetRim.x, 0.08, 0), '#facc15', 4.2);
+                }
+              }
+            } else {
+              // Variant B: Furious Dribble -> Grab & Throw Opponent Straight at Baldy!
+              const grabX = startX + dir * 2.1;
+              const grabZ = -0.5 * dir;
+              const baldyX = 3.2;
+              const baldyZ = -7.1;
+
+              if (moveP < 0.32) {
+                const dt1 = easeInOutCubic(moveP / 0.32);
+                actorRig.tPos.set(
+                  THREE.MathUtils.lerp(startX, grabX - dir * 0.45, dt1),
+                  0,
+                  THREE.MathUtils.lerp(0.35 * dir, grabZ, dt1)
+                );
+                actorRig.tTorsoZ = -dir * 0.32;
+                actorRig.tLLegZ = Math.sin(dt1 * Math.PI * 6) * 0.65;
+                actorRig.tRLegZ = -Math.sin(dt1 * Math.PI * 6) * 0.65;
+                actorRig.tRArmZ = dir * (1.2 + Math.sin(dt1 * Math.PI * 6) * 0.35);
+
+                defRig.tPos.set(grabX, 0, grabZ);
+
+                auraBeam.visible = true;
+                auraBeam.position.set(actorRig.root.position.x, 1.7, actorRig.root.position.z);
+                auraBeamMat.color.set('#ef4444');
+                auraBeamMat.opacity = 0.42;
+
+                ballPosX = actorRig.root.position.x + dir * 0.38;
+                ballPosZ = actorRig.root.position.z + 0.25;
+                ballPosY = BALL_R + Math.abs(Math.sin(dt1 * Math.PI * 6)) * 0.78;
+              } else if (moveP < 0.68) {
+                const tt = (moveP - 0.32) / 0.36;
+                const ett = easeOutCubic(tt);
+                actorRig.tPos.set(grabX - dir * 0.45, 0, grabZ);
+                actorRig.tYaw = Math.atan2(-(baldyZ - grabZ), baldyX - grabX);
+                actorRig.tTorsoZ = -0.25;
+                actorRig.tRArmZ = 2.45;
+                actorRig.tLArmZ = -2.45;
+
+                // Hurl defender in a massive spinning arc straight into Baldy!
+                defRig.tPos.set(
+                  THREE.MathUtils.lerp(grabX, baldyX, ett),
+                  Math.sin(tt * Math.PI) * 3.1 + 0.4,
+                  THREE.MathUtils.lerp(grabZ, baldyZ, ett)
+                );
+                defRig.tYaw = tt * Math.PI * 4;
+                defRig.tPitch = -tt * Math.PI * 3;
+                defRig.tLArmZ = 2.0;
+                defRig.tRArmZ = -2.0;
+
+                ballPosX = actorRig.root.position.x + dir * 0.4;
+                ballPosZ = grabZ + 0.3;
+                ballPosY = 1.2;
+
+                if (chainsawSparkBurstId !== ev.id) {
+                  chainsawSparkBurstId = ev.id;
+                  shakeAmt = 0.26;
+                  spawnBurst(_v1.set(grabX, 1.2, grabZ), '#ef4444', 24, 5.5);
+                }
+              } else {
+                const ct = easeOutCubic((moveP - 0.68) / 0.32);
+                if (timeOutCrashBurstId !== ev.id) {
+                  timeOutCrashBurstId = ev.id;
+                  shakeAmt = 0.52;
+                  spawnBurst(_v1.set(baldyX, 1.2, baldyZ), '#ef4444', 40, 7.2);
+                  spawnBurst(_v1.set(baldyX, 1.2, baldyZ), '#facc15', 22, 5.4);
+                  spawnShockwave(_v2.set(baldyX, 0.05, baldyZ), '#ef4444', 6.2);
+                }
+
+                // Defender crashes flat onto the sideline
+                defRig.tPos.set(baldyX + 1.2, 0.28, baldyZ - 0.5);
+                defRig.tPitch = -1.48;
+                defRig.tYaw = Math.PI * 0.3;
+
+                if (ev.baldyBattleMad) {
+                  // 50% MAD BALDY (or Clone Ambush if Time Out was overused)!
+                  const cloneCount = Math.min(3, ev.baldyCloneCount ?? 0);
+                  baldyRig.auraMat.color.set('#ef4444');
+                  baldyRig.tPos.set(
+                    THREE.MathUtils.lerp(baldyX, 1.3, ct),
+                    Math.sin(ct * Math.PI) * 1.45,
+                    THREE.MathUtils.lerp(baldyZ, 0.2, ct)
+                  );
+                  baldyRig.tYaw = Math.PI;
+                  baldyRig.tTorsoZ = 0.25;
+                  baldyRig.tRArmZ = -2.3;
+                  baldyRig.tLArmZ = 2.3;
+
+                  if (cloneCount > 0) {
+                    const zOffsets = [-1.2, 1.2, 0];
+                    const xOffsets = [1.55, 1.55, 2.35];
+                    for (let ci = 0; ci < cloneCount; ci++) {
+                      const bc = baldyClones[ci];
+                      bc.root.visible = true;
+                      bc.auraMat.color.set('#ef4444');
+                      bc.tPos.set(
+                        THREE.MathUtils.lerp(baldyX, xOffsets[ci], ct),
+                        Math.sin(ct * Math.PI) * 1.75,
+                        THREE.MathUtils.lerp(baldyZ, 0.2 + zOffsets[ci], ct)
+                      );
+                      bc.tYaw = Math.PI;
+                      bc.tTorsoZ = 0.25;
+                      bc.tRArmZ = -2.2;
+                      bc.tLArmZ = 2.2;
+                    }
+                    if (baldySummonBurstId !== ev.id && ct > 0.15) {
+                      baldySummonBurstId = ev.id;
+                      for (let ci = 0; ci < cloneCount; ci++) {
+                        spawnBurst(_v1.set(xOffsets[ci], 1.1, 0.2 + zOffsets[ci]), '#ef4444', 20, 5.2);
+                        spawnShockwave(_v2.set(xOffsets[ci], 0.05, 0.2 + zOffsets[ci]), '#facc15', 3.4);
+                      }
+                    }
+                  }
+
+                  actorRig.tPos.set(THREE.MathUtils.lerp(grabX - dir * 0.45, -1.3, ct), 0, 0.2);
+                  actorRig.tYaw = 0;
+                  actorRig.tTorsoZ = -0.22;
+
+                  auraBeam.visible = true;
+                  auraBeam.position.set(baldyRig.root.position.x, baldyRig.root.position.y + 1.5, baldyRig.root.position.z);
+                  auraBeamMat.color.set('#ef4444');
+                  auraBeamMat.opacity = 0.55;
+
+                  ballPosX = isP1Actor ? -5.0 : 5.0;
+                  ballPosZ = 4.5;
+                  ballPosY = BALL_R;
+                } else {
+                  // 50% Baldy gets bowled flat & Chainsaw Dasher sinks a rage shot!
+                  baldyRig.tPos.set(baldyX - 0.4, 0.28, baldyZ - 1.2);
+                  baldyRig.tPitch = -1.45;
+                  baldyRig.tYaw = Math.PI * 0.7;
+
+                  actorRig.tPos.set(grabX - dir * 0.45, Math.sin(ct * Math.PI) * 0.9, 0);
+                  actorRig.tYaw = isP1Actor ? 0 : Math.PI;
+                  actorRig.tRArmZ = dir * 2.45;
+
+                  const shotP = Math.min(1, ct / 0.72);
+                  if (ct < 0.72) {
+                    ballPosX = THREE.MathUtils.lerp(grabX, targetRim.x, shotP);
+                    ballPosZ = THREE.MathUtils.lerp(grabZ, 0, shotP);
+                    ballPosY =
+                      THREE.MathUtils.lerp(1.9, RIM_Y + 0.25, shotP) +
+                      Math.sin(shotP * Math.PI) * 3.1;
+                    ballMat.emissive.set('#ef4444');
+                    ballMat.emissiveIntensity = 2.0;
+                  } else {
+                    const nt = (ct - 0.72) / 0.28;
+                    ballPosX = targetRim.x;
+                    ballPosZ = 0;
+                    ballPosY = Math.max(BALL_R, RIM_Y - nt * 2.8);
+                    targetHoop.netGroup.scale.set(1.32, 0.82, 1.32);
+                    if (burstFiredId !== ev.id) {
+                      burstFiredId = ev.id;
+                      crowdExciteTimer = 2.0;
+                      rimFlashTimer = 0.85;
+                      rimFlashMat.color.set('#ef4444');
+                      rimFlashRing.position.set(targetRim.x, RIM_Y + 0.05, 0);
+                      if (isP1Actor) rimDipRight = 0.25;
+                      else rimDipLeft = 0.25;
+                      spawnBurst(targetRim, '#ef4444', 36, 6.4);
+                      spawnShockwave(_v1.set(targetRim.x, 0.05, 0), '#ef4444', 5.4);
+                    }
+                  }
+                }
+              }
+            }
           } else if (ev.move === 'RECOVER') {
             const healE = easeInOutCubic(moveP);
             actorRig.tPos.set(startX, Math.sin(moveP * Math.PI) * 0.25, 0.35 * dir);
@@ -1619,7 +2726,8 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
             const blockMeetX = -dir * 9.8;
             defRig.tPos.set(oppShooterX, 0, 0);
             const isBull = ev.maestroClass === 'CHARGING_BULL';
-            const jumpMax = isBull ? 2.65 : 1.85;
+            const isTallAlien = ev.maestroClass === 'TALL_ALIEN';
+            const jumpMax = isTallAlien ? 3.15 : isBull ? 2.65 : 1.85;
 
             if (moveP < 0.45) {
               const t = easeOutCubic(moveP / 0.45);
@@ -1628,9 +2736,9 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
                 Math.sin(t * Math.PI * 0.5) * jumpMax,
                 0
               );
-              actorRig.tRArmZ = dir * 2.85;
-              actorRig.tLArmZ = dir * 2.55;
-              actorRig.tRElbowZ = 0.08;
+              actorRig.tRArmZ = dir * 2.95;
+              actorRig.tLArmZ = dir * 2.65;
+              actorRig.tRElbowZ = 0.06;
               actorRig.tTorsoZ = -dir * 0.16;
               defRig.tPos.y = Math.sin(t * Math.PI) * 0.95;
               defRig.tRArmZ = -dir * 2.1;
@@ -1639,7 +2747,7 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
               ballPosZ = 0;
               ballPosY = THREE.MathUtils.lerp(1.7, jumpMax + 1.9, t);
               showTrail = true;
-              trailColor = isBull ? '#f59e0b' : '#38bdf8';
+              trailColor = isTallAlien ? '#a3e635' : isBull ? '#f59e0b' : '#38bdf8';
             } else {
               const t = easeOutCubic((moveP - 0.45) / 0.55);
               actorRig.tPos.set(blockMeetX, Math.max(0, (1 - t) * jumpMax), 0);
@@ -1652,16 +2760,17 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
                 (jumpMax + 1.9) * (1 - t * 0.85) + Math.sin(t * Math.PI) * 1.4
               );
               showTrail = true;
-              trailColor = isBull ? '#f59e0b' : '#38bdf8';
+              trailColor = isTallAlien ? '#a3e635' : isBull ? '#f59e0b' : '#38bdf8';
 
               if (burstFiredId !== ev.id) {
                 burstFiredId = ev.id;
-                shakeAmt = isBull ? 0.34 : 0.18;
+                shakeAmt = isTallAlien || isBull ? 0.34 : 0.18;
                 const impactPt = _v1.set(blockMeetX, jumpMax + 1.85, 0);
-                spawnBurst(impactPt, isBull ? '#f59e0b' : '#38bdf8', 26, 6.0);
-                spawnShockwave(_v2.set(blockMeetX, 0.04, 0), isBull ? '#f59e0b' : '#38bdf8', 4.2);
+                const blkColor = isTallAlien ? '#a3e635' : isBull ? '#f59e0b' : '#38bdf8';
+                spawnBurst(impactPt, blkColor, 28, 6.2);
+                spawnShockwave(_v2.set(blockMeetX, 0.04, 0), blkColor, 4.4);
                 fxLight.position.copy(impactPt);
-                fxLight.color.set(isBull ? '#f59e0b' : '#38bdf8');
+                fxLight.color.set(blkColor);
                 fxLight.intensity = 6.5;
               }
             }
@@ -2206,6 +3315,298 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
         foodTowerEatStep = -1;
         fartLaunchBurstId = -1;
         samuraiSlashBurstId = -1;
+        ufoBeamBurstId = -1;
+        caroKannShatterBurstId = -1;
+        chainsawSparkBurstId = -1;
+        baldyMadBurstId = -1;
+        timeOutCrashBurstId = -1;
+      }
+
+      // INTERACTIVE UFO PILOTING MODE (Player directly steers Alien Spaceship to steal & shoot!)
+      const pilotActor = cur.ufoPilotActor ?? null;
+      if (pilotActor && !cur.paused && !activeAnimRef.current) {
+        const isP1 = pilotActor === 'PLAYER_1';
+        const dir = isP1 ? 1 : -1;
+        const pilotRig = isP1 ? homeRig : awayRig;
+        const oppRig = isP1 ? awayRig : homeRig;
+        const targetHoop = isP1 ? rightHoop : leftHoop;
+        const targetRim = targetHoop.rimWorldPos;
+
+        // Place opponent with the basketball at mid-court/opposite wing to steal from!
+        const stealTargetX = isP1 ? 2.2 : -2.2;
+        const stealTargetZ = isP1 ? -1.4 : 1.4;
+        oppRig.tPos.set(stealTargetX, 0, stealTargetZ);
+        oppRig.tYaw = isP1 ? Math.PI : 0;
+
+        // Tall Alien beams UFO down from base position
+        pilotRig.tPos.set(isP1 ? -4.2 : 4.2, 0, 1.2 * dir);
+        pilotRig.tYaw = isP1 ? 0 : Math.PI;
+        pilotRig.tRArmZ = dir * 2.6;
+
+        if (!ufoPilot.wasActive) {
+          ufoPilot.wasActive = true;
+          ufoPilot.pos.set(isP1 ? -3.8 : 3.8, 4.7, 1.0);
+          ufoPilot.vel.set(0, 0, 0);
+          ufoPilot.hasBall = false;
+          ufoPilot.shotFlying = false;
+          ufoPilot.shotT = 0;
+          ufoPilot.lastActionSeq = cur.ufoInputRef?.current.actionSeq ?? 0;
+          ufoKeys.actionTriggered = false;
+          ufoPilot.lastStatusKey = '';
+          spawnBurst(_v1.set(ufoPilot.pos.x, ufoPilot.pos.y, ufoPilot.pos.z), '#a3e635', 24, 5.0);
+        }
+
+        const uiIn = cur.ufoInputRef?.current;
+        const moveX =
+          (ufoKeys.right || uiIn?.right ? 1 : 0) - (ufoKeys.left || uiIn?.left ? 1 : 0);
+        const moveZ =
+          (ufoKeys.backward || uiIn?.backward ? 1 : 0) - (ufoKeys.forward || uiIn?.forward ? 1 : 0);
+        const moveY =
+          (ufoKeys.ascend || uiIn?.ascend ? 1 : 0) - (ufoKeys.descend || uiIn?.descend ? 1 : 0);
+
+        const maxSpeed = 10.5;
+        ufoPilot.vel.x = THREE.MathUtils.damp(ufoPilot.vel.x, moveX * maxSpeed, 8, dt);
+        ufoPilot.vel.z = THREE.MathUtils.damp(ufoPilot.vel.z, moveZ * maxSpeed, 8, dt);
+        ufoPilot.vel.y = THREE.MathUtils.damp(ufoPilot.vel.y, moveY * 6.0, 8, dt);
+
+        if (!ufoPilot.shotFlying) {
+          ufoPilot.pos.x = THREE.MathUtils.clamp(
+            ufoPilot.pos.x + ufoPilot.vel.x * dt,
+            -COURT_LEN * 0.48,
+            COURT_LEN * 0.48
+          );
+          ufoPilot.pos.z = THREE.MathUtils.clamp(
+            ufoPilot.pos.z + ufoPilot.vel.z * dt,
+            -COURT_WID * 0.46,
+            COURT_WID * 0.46
+          );
+          ufoPilot.pos.y = THREE.MathUtils.clamp(ufoPilot.pos.y + ufoPilot.vel.y * dt, 3.2, 7.0);
+        }
+
+        const hoverY = ufoPilot.pos.y + Math.sin(tSec * 4.5) * 0.14;
+        ufoProp.root.visible = true;
+        ufoProp.root.position.set(ufoPilot.pos.x, hoverY, ufoPilot.pos.z);
+        ufoProp.root.rotation.set(
+          THREE.MathUtils.clamp(ufoPilot.vel.z * 0.032, -0.28, 0.28),
+          0,
+          THREE.MathUtils.clamp(-ufoPilot.vel.x * 0.032, -0.28, 0.28)
+        );
+        ufoProp.ringGroup.rotation.y = tSec * (ufoPilot.hasBall ? 5.2 : 3.2);
+        ufoProp.tractorBeam.scale.y = Math.max(0.45, hoverY / 4.7);
+        ufoProp.tractorBeam.position.y = -0.35 - (hoverY * 0.48);
+
+        const distToSteal = Math.hypot(ufoPilot.pos.x - stealTargetX, ufoPilot.pos.z - stealTargetZ);
+        const distToRim = Math.hypot(ufoPilot.pos.x - targetRim.x, ufoPilot.pos.z - targetRim.z);
+        const inStealRange = !ufoPilot.hasBall && distToSteal <= 3.6;
+        const inShootRange = ufoPilot.hasBall && !ufoPilot.shotFlying && distToRim <= 12.5;
+
+        // Consume queued action from keyboard or UI button
+        let actionPressed = ufoKeys.actionTriggered;
+        ufoKeys.actionTriggered = false;
+        if (uiIn && uiIn.actionSeq !== ufoPilot.lastActionSeq) {
+          ufoPilot.lastActionSeq = uiIn.actionSeq;
+          actionPressed = true;
+        }
+
+        if (actionPressed && !ufoPilot.shotFlying) {
+          if (!ufoPilot.hasBall && inStealRange) {
+            ufoPilot.hasBall = true;
+            sound.playUfoTractorBeam();
+            shakeAmt = 0.24;
+            spawnBurst(_v1.set(stealTargetX, 1.3, stealTargetZ), '#a3e635', 28, 5.5);
+            spawnShockwave(_v2.set(stealTargetX, 0.05, stealTargetZ), '#a3e635', 4.5);
+          } else if (ufoPilot.hasBall && inShootRange) {
+            ufoPilot.shotFlying = true;
+            ufoPilot.shotT = 0;
+            ufoPilot.shotStart.set(ufoPilot.pos.x, hoverY - 0.55, ufoPilot.pos.z);
+            sound.playUfoShot();
+            shakeAmt = 0.28;
+            spawnBurst(ufoPilot.shotStart, '#a3e635', 24, 5.2);
+          }
+        }
+
+        // Ground target ring + laser guide
+        ufoTargetRing.visible = !ufoPilot.shotFlying;
+        ufoTargetRing.position.set(ufoPilot.pos.x, 0.04, ufoPilot.pos.z);
+        ufoTargetRing.scale.setScalar(1 + Math.sin(tSec * 7) * 0.08);
+
+        if (!ufoPilot.hasBall) {
+          // Highlight steal zone over opponent
+          ufoProp.tractorMat.color.set(inStealRange ? '#a3e635' : '#38bdf8');
+          ufoProp.tractorMat.opacity = inStealRange ? 0.56 : 0.28;
+          ufoTargetRingMat.color.set(inStealRange ? '#a3e635' : '#38bdf8');
+
+          sniperRingOuter.visible = true;
+          sniperRingOuter.position.set(stealTargetX, 0.05, stealTargetZ);
+          sniperRingOuter.rotation.set(Math.PI / 2, 0, tSec * 3.5);
+          sniperRingOuter.scale.setScalar(inStealRange ? 2.1 : 1.6);
+          sniperRingMat.color.set(inStealRange ? '#a3e635' : '#fbbf24');
+
+          ballPosX = stealTargetX - dir * 0.42;
+          ballPosZ = stealTargetZ;
+          ballPosY = BALL_R + Math.abs(Math.sin(tSec * 5.2)) * 0.55;
+        } else if (!ufoPilot.shotFlying) {
+          // Ball tractor-locked inside UFO! Show laser aiming line to target hoop!
+          ufoProp.tractorMat.color.set('#c084fc');
+          ufoProp.tractorMat.opacity = 0.42;
+          ufoTargetRingMat.color.set(inShootRange ? '#a3e635' : '#c084fc');
+
+          const ufoBallPos = _v1.set(ufoPilot.pos.x, hoverY - 0.55, ufoPilot.pos.z);
+          ballPosX = ufoBallPos.x;
+          ballPosY = ufoBallPos.y;
+          ballPosZ = ufoBallPos.z;
+          ballMat.emissive.set('#a3e635');
+          ballMat.emissiveIntensity = 1.65;
+          showTrail = true;
+          trailColor = '#a3e635';
+
+          if (inShootRange) {
+            const diff = _v2.copy(targetRim).sub(ufoBallPos);
+            const dist = diff.length();
+            laserBeam.visible = true;
+            laserBeam.position.copy(ufoBallPos).addScaledVector(diff, 0.5);
+            laserBeam.scale.set(1, dist, 1);
+            laserBeam.quaternion.setFromUnitVectors(_vUp, diff.normalize());
+            laserMat.color.set('#a3e635');
+            laserMat.opacity = 0.72;
+
+            sniperRingOuter.visible = true;
+            sniperRingOuter.position.set(targetRim.x, targetRim.y + 0.06, 0);
+            sniperRingOuter.rotation.set(Math.PI / 2, 0, tSec * 5);
+            sniperRingOuter.scale.setScalar(1.3);
+            sniperRingMat.color.set('#a3e635');
+          }
+        } else {
+          // Shot flying straight from UFO to the net!
+          ufoPilot.shotT = Math.min(1, ufoPilot.shotT + dt * 1.45);
+          const st = easeInOutCubic(ufoPilot.shotT);
+          showTrail = true;
+          trailColor = '#a3e635';
+          ballMat.emissive.set('#a3e635');
+          ballMat.emissiveIntensity = 2.0;
+
+          if (ufoPilot.shotT < 0.85) {
+            const ft = ufoPilot.shotT / 0.85;
+            ballPosX = THREE.MathUtils.lerp(ufoPilot.shotStart.x, targetRim.x, ft);
+            ballPosZ = THREE.MathUtils.lerp(ufoPilot.shotStart.z, 0, ft);
+            ballPosY =
+              THREE.MathUtils.lerp(ufoPilot.shotStart.y, RIM_Y + 0.2, ft) +
+              Math.sin(ft * Math.PI) * 1.35;
+          } else {
+            const nt = (ufoPilot.shotT - 0.85) / 0.15;
+            ballPosX = targetRim.x;
+            ballPosZ = 0;
+            ballPosY = Math.max(BALL_R, RIM_Y - nt * 2.5);
+            targetHoop.netGroup.scale.set(1.35, 0.82, 1.35);
+            if (isP1) rimDipRight = 0.25;
+            else rimDipLeft = 0.25;
+            if (ufoPilot.shotT >= 1) {
+              ufoPilot.shotFlying = false;
+              ufoPilot.wasActive = false;
+              spawnBurst(targetRim, '#a3e635', 34, 6.8);
+              spawnBurst(targetRim, '#c084fc', 24, 5.4);
+              spawnShockwave(_v1.set(targetRim.x, 0.05, 0), '#a3e635', 5.8);
+              cur.onUfoComplete?.(pilotActor);
+            }
+          }
+          void st;
+        }
+
+        // Dynamic UFO chase camera
+        _camPosTarget.set(ufoPilot.pos.x * 0.45, 10.6, 17.5);
+        _camLookTarget.set(ufoPilot.pos.x * 0.6, 2.2, ufoPilot.pos.z * 0.4);
+        stadium.perimeterMat.color.set('#a3e635');
+        stadium.perimeterMat.opacity = 0.72;
+
+        const statusKey = `${ufoPilot.hasBall}|${inStealRange}|${inShootRange}|${ufoPilot.shotFlying}`;
+        if (statusKey !== ufoPilot.lastStatusKey) {
+          ufoPilot.lastStatusKey = statusKey;
+          cur.onUfoStatusChange?.({
+            hasBall: ufoPilot.hasBall,
+            inStealRange,
+            inShootRange,
+            shotFlying: ufoPilot.shotFlying,
+          });
+        }
+      } else {
+        ufoPilot.wasActive = false;
+      }
+
+      // INTERACTIVE BALDY BATTLE MODE (Chainsaw Dasher vs Furious Baldy + summoned Clones rapid-tap clash!)
+      const battle = cur.baldyBattleState;
+      if (battle?.active && !cur.paused && !activeAnimRef.current) {
+        const isP1 = battle.actor === 'PLAYER_1';
+        const fighterRig = isP1 ? homeRig : awayRig;
+        const otherRig = isP1 ? awayRig : homeRig;
+        const shift = ((battle.powerMeter - 50) / 50) * 1.6;
+        const clashCenterX = shift;
+        const clashZ = 0.2;
+        const cloneCount = Math.min(3, battle.cloneCount ?? 0);
+
+        // Thrown opponent stays flat on the sideline; ball rests safely out of the brawl
+        otherRig.tPos.set(3.4, 0.28, -7.8);
+        otherRig.tPitch = -1.48;
+        ballPosX = isP1 ? -5.0 : 5.0;
+        ballPosZ = 4.5;
+        ballPosY = BALL_R;
+
+        fighterRig.auraMat.color.set('#ef4444');
+        baldyRig.auraMat.color.set('#ef4444');
+
+        fighterRig.tPos.set(clashCenterX - 1.25, Math.abs(Math.sin(tSec * 14)) * 0.22, clashZ);
+        fighterRig.tYaw = 0;
+        fighterRig.tTorsoZ = -0.28 + Math.sin(tSec * 22) * 0.14;
+        fighterRig.tRArmZ = 1.9 + Math.sin(tSec * 24) * 0.55;
+        fighterRig.tLArmZ = -1.3 + Math.cos(tSec * 20) * 0.45;
+        fighterRig.tRElbowZ = 0.15;
+
+        baldyRig.tPos.set(clashCenterX + 1.25, Math.abs(Math.cos(tSec * 14)) * 0.22, clashZ);
+        baldyRig.tYaw = Math.PI;
+        baldyRig.tTorsoZ = 0.28 - Math.sin(tSec * 22) * 0.14;
+        baldyRig.tRLegZ = Math.max(0, Math.sin(tSec * 18)) * 1.45;
+        baldyRig.tRArmZ = -1.6 + Math.sin(tSec * 20) * 0.5;
+        baldyRig.tLArmZ = 1.6 - Math.cos(tSec * 20) * 0.5;
+
+        const cloneZOffsets = [-1.18, 1.18, 0];
+        const cloneXOffsets = [1.45, 1.45, 2.3];
+        for (let ci = 0; ci < cloneCount; ci++) {
+          const bc = baldyClones[ci];
+          bc.root.visible = true;
+          bc.auraMat.color.set('#ef4444');
+          const phase = ci * 1.15;
+          bc.tPos.set(
+            clashCenterX + cloneXOffsets[ci],
+            Math.abs(Math.sin(tSec * 15 + phase)) * 0.26,
+            clashZ + cloneZOffsets[ci]
+          );
+          bc.tYaw = Math.PI + (cloneZOffsets[ci] * 0.35);
+          bc.tTorsoZ = 0.3 - Math.sin(tSec * 24 + phase) * 0.15;
+          bc.tRLegZ = Math.max(0, Math.sin(tSec * 20 + phase)) * 1.55;
+          bc.tRArmZ = -1.7 + Math.sin(tSec * 22 + phase) * 0.55;
+          bc.tLArmZ = 1.7 - Math.cos(tSec * 22 + phase) * 0.55;
+        }
+
+        auraBeam.visible = true;
+        auraBeam.position.set(clashCenterX, 1.7, clashZ);
+        auraBeamMat.color.set('#ef4444');
+        auraBeamMat.opacity = 0.48;
+
+        fxLight.position.set(clashCenterX, 2.0, clashZ);
+        fxLight.color.set('#ef4444');
+        fxLight.intensity = cloneCount > 0 ? 7.8 : 6.2;
+
+        if (battle.strikePulseSeq !== lastBattlePulseSeq) {
+          lastBattlePulseSeq = battle.strikePulseSeq;
+          shakeAmt = cloneCount > 0 ? 0.36 : 0.28;
+          spawnBurst(_v1.set(clashCenterX, 1.35, clashZ), '#ef4444', 18, 5.4);
+          spawnBurst(_v1.set(clashCenterX, 1.35, clashZ), '#facc15', 12, 4.4);
+          spawnShockwave(_v2.set(clashCenterX, 0.05, clashZ), '#ef4444', cloneCount > 0 ? 4.4 : 3.6);
+        }
+
+        _camPosTarget.set(clashCenterX * 0.5, cloneCount > 0 ? 4.1 : 3.6, cloneCount > 0 ? 9.0 : 8.2);
+        _camLookTarget.set(clashCenterX, 1.35, clashZ);
+      } else {
+        lastBattlePulseSeq = battle?.strikePulseSeq ?? 0;
       }
 
       // Apply smooth damped multi-joint kinematics
@@ -2349,11 +3750,15 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
       cancelAnimationFrame(rafId);
       clearTimeout(timeoutId);
       resizeObserver.disconnect();
+      window.removeEventListener('keydown', onUfoKeyDown);
+      window.removeEventListener('keyup', onUfoKeyUp);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
 
       stadium.disposableTextures.forEach((t) => t.dispose());
       ballTex.dispose();
+      shoutTex.dispose();
+      chessSealTex.dispose();
       jTexture.dispose();
       leftHoop.shotClockTex.dispose();
       rightHoop.shotClockTex.dispose();
@@ -2387,14 +3792,32 @@ export const Court3D: React.FC<Court3DProps> = (props) => {
 
   const isReplay = Boolean(props.animationEvent?.isReplay);
   const banner = props.animationEvent;
+  const isRageRedScreen =
+    Boolean(props.rageRedActive) ||
+    Boolean(props.baldyBattleState?.active) ||
+    Boolean(banner?.rageRedScreen);
 
   return (
-    <div className="relative w-full overflow-hidden rounded-xl border border-slate-800 bg-[#060a13] shadow-2xl">
+    <div
+      className={`relative w-full overflow-hidden rounded-xl border shadow-2xl transition-colors duration-300 ${
+        isRageRedScreen ? 'border-red-500 bg-[#2d0509]' : 'border-slate-800 bg-[#060a13]'
+      }`}
+    >
       <div
         ref={mountRef}
         className="w-full h-[300px] sm:h-[380px] lg:h-[430px]"
         aria-label="3D Basketball Arena"
       />
+
+      {isRageRedScreen && (
+        <div
+          className="pointer-events-none absolute inset-0 z-[5]"
+          style={{
+            background:
+              'radial-gradient(circle at center, rgba(220, 38, 38, 0.14) 38%, rgba(185, 28, 28, 0.62) 100%)',
+          }}
+        />
+      )}
 
       {isReplay && (
         <>
