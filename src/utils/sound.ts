@@ -444,6 +444,30 @@ class SoundEngine {
     this.scheduleTone(110, 38, 0.34, 'sine', 0.42, 0.24);
   }
 
+  public playGoatChemCross(): void {
+    // 1. Rapid ankle-breaking crossover squeaks + bounce
+    this.playSneakerSqueak(0);
+    this.scheduleTone(160, 68, 0.1, 'sine', 0.28, 0.05);
+    this.playSneakerSqueak(0.18);
+    this.scheduleTone(175, 72, 0.1, 'sine', 0.28, 0.22);
+    // 2. Whip cross-court pass whoosh
+    this.scheduleNoise(0.18, 2100, 1.3, 0.25, 0.36);
+    this.scheduleTone(340, 620, 0.14, 'triangle', 0.16, 0.36);
+    // 3. Teammate catch + bubbling Chemical Reaction ignition!
+    this.scheduleTone(150, 75, 0.1, 'sine', 0.24, 0.56);
+    [0.62, 0.70, 0.78, 0.86].forEach((d, idx) => {
+      this.scheduleTone(440 + idx * 180, 760 + idx * 220, 0.09, 'sine', 0.15, d);
+    });
+    this.scheduleNoise(0.28, 1450, 0.9, 0.28, 0.74);
+    this.scheduleTone(185, 58, 0.3, 'sawtooth', 0.18, 0.74);
+    // 4. Chemically-charged rocket release + swish + royal GOAT chord!
+    this.scheduleTone(520, 1180, 0.2, 'triangle', 0.18, 1.04);
+    this.playSwish(1.42);
+    this.scheduleTone(587.33, 587.33, 0.26, 'triangle', 0.2, 1.48);
+    this.scheduleTone(880, 880, 0.3, 'sine', 0.2, 1.54);
+    this.scheduleTone(1174.66, 1174.66, 0.38, 'triangle', 0.18, 1.6);
+  }
+
   public playMaestroCue(
     maestro:
       | 'BEHIND_SHADOW'
@@ -453,6 +477,7 @@ class SoundEngine {
       | 'RETIRED_SAMURAI'
       | 'TALL_ALIEN'
       | 'CHAINSAW_DASHER'
+      | 'THE_GOAT'
   ): void {
     if (maestro === 'BEHIND_SHADOW') {
       this.scheduleNoise(0.18, 2800, 1.8, 0.18, 0);
@@ -477,6 +502,11 @@ class SoundEngine {
       // Snappy chainsaw engine rev!
       this.scheduleTone(88, 210, 0.22, 'sawtooth', 0.2, 0);
       this.scheduleNoise(0.18, 1750, 1.2, 0.18, 0.02);
+    } else if (maestro === 'THE_GOAT') {
+      // Royal championship horn + golden crown chime!
+      this.scheduleTone(523.25, 523.25, 0.16, 'triangle', 0.18, 0);
+      this.scheduleTone(783.99, 783.99, 0.22, 'triangle', 0.18, 0.08);
+      this.scheduleTone(1046.5, 1046.5, 0.3, 'sine', 0.16, 0.16);
     } else {
       this.scheduleTone(1174.66, 1567.98, 0.1, 'sine', 0.14, 0);
       this.scheduleTone(1760, 1760, 0.14, 'triangle', 0.12, 0.09);

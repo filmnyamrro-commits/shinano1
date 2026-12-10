@@ -5,6 +5,7 @@ import {
   Crown,
   Eye,
   Flame,
+  FlaskConical,
   Footprints,
   Hand,
   HandMetal,
@@ -26,11 +27,13 @@ import {
   ALIEN_CARO_KANN_MOVE,
   ALIEN_MAD_BALDY_MOVE,
   CHAINSAW_TIME_OUT_MOVE,
+  CLASS_CHEMICAL_REACTIONS,
   CoachDirective,
   FOODIE_TOWER_MOVE,
   GameMode,
   InjuryState,
   MAESTRO_CLASSES,
+  MAESTRO_LIST,
   MAESTRO_SPECIAL_MOVES,
   MaestroClass,
   MoveDefinition,
@@ -48,6 +51,8 @@ interface MoveSelectorProps {
   player2Name: string;
   player1Maestro: MaestroClass;
   opponentMaestro: MaestroClass;
+  teammateMaestro: MaestroClass;
+  onChangeTeammateMaestro: (maestro: MaestroClass) => void;
   player1Injury: InjuryState | null;
   opponentInjury: InjuryState | null;
   coachDirective: CoachDirective | null;
@@ -72,6 +77,7 @@ const MOVE_ICONS: Record<MoveType, React.ReactNode> = {
   ALIEN_CARO_KANN_DESTROYER: <Crown className="h-5 w-5" />,
   CHAINSAW_DASH_SAW: <Zap className="h-5 w-5" />,
   CHAINSAW_TIME_OUT: <Flame className="h-5 w-5" />,
+  GOAT_CHEM_CROSS: <FlaskConical className="h-5 w-5" />,
   SHOOT: <Target className="h-5 w-5" />,
   THREE_POINT: <Flame className="h-5 w-5" />,
   LAYUP: <Navigation className="h-5 w-5" />,
@@ -92,6 +98,8 @@ export const MoveSelector: React.FC<MoveSelectorProps> = ({
   player2Name,
   player1Maestro,
   opponentMaestro,
+  teammateMaestro,
+  onChangeTeammateMaestro,
   player1Injury,
   opponentInjury,
   coachDirective,
@@ -283,6 +291,45 @@ export const MoveSelector: React.FC<MoveSelectorProps> = ({
         </div>
       )}
 
+      {activeMaestroId === 'THE_GOAT' && (
+        <div className="mb-3 rounded-lg border border-amber-400/50 bg-[#17130a] px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
+              <FlaskConical className="h-4 w-4 shrink-0" />
+              <span>
+                Teammate Receiver: {MAESTRO_CLASSES[teammateMaestro].name} —{' '}
+                {CLASS_CHEMICAL_REACTIONS[teammateMaestro].reactionName} (
+                {CLASS_CHEMICAL_REACTIONS[teammateMaestro].formula})
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-300">
+              {CLASS_CHEMICAL_REACTIONS[teammateMaestro].description}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {MAESTRO_LIST.map((mate) => {
+              const rxn = CLASS_CHEMICAL_REACTIONS[mate.id];
+              const isSelected = teammateMaestro === mate.id;
+              return (
+                <button
+                  key={mate.id}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onChangeTeammateMaestro(mate.id)}
+                  className={`rounded-md border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'border-amber-300 bg-amber-500 text-slate-950'
+                      : 'border-slate-700 bg-[#0b1222] text-slate-200 hover:border-amber-400/70'
+                  }`}
+                >
+                  {mate.name} · {rxn.reactionName}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
         {displayedMoves.map((move) => {
           const isRecover = move.id === 'RECOVER';
@@ -365,6 +412,10 @@ export const MoveSelector: React.FC<MoveSelectorProps> = ({
               cardTheme =
                 'border-amber-400/85 bg-gradient-to-br from-[#431407] to-[#1c0a04] hover:border-yellow-300 hover:from-[#5c1c09]';
               iconColor = 'text-amber-400';
+            } else if (activeMaestroId === 'THE_GOAT') {
+              cardTheme =
+                'border-amber-400/90 bg-gradient-to-br from-[#2b2009] via-[#18181b] to-[#0f172a] hover:border-yellow-300 hover:from-[#3d2d0c]';
+              iconColor = 'text-amber-300';
             } else {
               cardTheme =
                 'border-sky-500/80 bg-gradient-to-br from-[#0c2d48] to-[#091b2c] hover:border-sky-300 hover:from-[#123f63]';

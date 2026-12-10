@@ -32,6 +32,7 @@ export interface PlayerRig {
   alienHeadGroup: THREE.Group;
   chainsawHelmetGroup: THREE.Group;
   chainsawBladeGroup: THREE.Group;
+  goatHeadGroup: THREE.Group;
   nameSprite: THREE.Sprite;
   nameCanvas: HTMLCanvasElement;
   nameTexture: THREE.CanvasTexture;
@@ -949,6 +950,70 @@ export function buildRealisticPlayerRig(
   chainsawHelmetGroup.visible = false;
   headGroup.add(chainsawHelmetGroup);
 
+  // The GOAT Championship Crown, Curved Golden Horns & Goatee (hidden unless THE_GOAT class)
+  const goatHeadGroup = new THREE.Group();
+  const goatGoldMat = new THREE.MeshPhysicalMaterial({
+    color: '#fbbf24',
+    emissive: '#d97706',
+    emissiveIntensity: 0.35,
+    metalness: 0.92,
+    roughness: 0.18,
+    clearcoat: 0.9,
+  });
+  const goatHornMat = new THREE.MeshStandardMaterial({
+    color: '#fde68a',
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.22,
+    metalness: 0.55,
+    roughness: 0.28,
+  });
+  const crownBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.17, 0.15, 0.1, 16, 1, true),
+    goatGoldMat
+  );
+  crownBase.material.side = THREE.DoubleSide;
+  crownBase.position.y = 0.21;
+  goatHeadGroup.add(crownBase);
+
+  for (let p = 0; p < 5; p++) {
+    const angle = (p / 5) * Math.PI * 2;
+    const prong = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.11, 6), goatGoldMat);
+    prong.position.set(Math.cos(angle) * 0.145, 0.295, Math.sin(angle) * 0.145);
+    goatHeadGroup.add(prong);
+  }
+  const crownGem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.038, 0),
+    new THREE.MeshBasicMaterial({ color: '#38bdf8' })
+  );
+  crownGem.position.set(0.16, 0.22, 0);
+  goatHeadGroup.add(crownGem);
+
+  // Sweeping Golden Goat Horns (left & right)
+  [-1, 1].forEach((side) => {
+    const hornLower = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.24, 10), goatHornMat);
+    hornLower.position.set(-0.04, 0.23, side * 0.17);
+    hornLower.rotation.x = side * 0.55;
+    hornLower.rotation.z = 0.52;
+    const hornTip = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.18, 10), goatGoldMat);
+    hornTip.position.set(-0.14, 0.34, side * 0.26);
+    hornTip.rotation.x = side * 0.85;
+    hornTip.rotation.z = 1.05;
+    goatHeadGroup.add(hornLower, hornTip);
+  });
+
+  // Championship Goatee on Chin
+  const goatee = new THREE.Mesh(
+    new THREE.ConeGeometry(0.052, 0.16, 8),
+    new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.72 })
+  );
+  goatee.rotation.x = Math.PI;
+  goatee.rotation.z = 0.18;
+  goatee.position.set(0.16, -0.21, 0);
+  goatHeadGroup.add(goatee);
+
+  goatHeadGroup.visible = false;
+  headGroup.add(goatHeadGroup);
+
   torsoGroup.add(headGroup);
 
   // Retired Samurai Hip Scabbard (hidden unless RETIRED_SAMURAI)
@@ -1171,6 +1236,7 @@ export function buildRealisticPlayerRig(
     alienHeadGroup,
     chainsawHelmetGroup,
     chainsawBladeGroup: rArm.chainsawBladeGroup ?? new THREE.Group(),
+    goatHeadGroup,
     nameSprite,
     nameCanvas,
     nameTexture,
@@ -1253,7 +1319,11 @@ export function setRigSamurai(rig: PlayerRig, isSamurai: boolean, swordDrawn = f
   if (isSamurai) {
     rig.hairGroup.visible = false;
     rig.headband.visible = false;
-  } else if (!rig.alienHeadGroup.visible && !rig.chainsawHelmetGroup.visible) {
+  } else if (
+    !rig.alienHeadGroup.visible &&
+    !rig.chainsawHelmetGroup.visible &&
+    !rig.goatHeadGroup.visible
+  ) {
     rig.hairGroup.visible = true;
     rig.headband.visible = true;
   }
@@ -1266,7 +1336,11 @@ export function setRigTallAlien(rig: PlayerRig, isAlien: boolean): void {
   if (isAlien) {
     rig.hairGroup.visible = false;
     rig.headband.visible = false;
-  } else if (!rig.samuraiHat.visible && !rig.chainsawHelmetGroup.visible) {
+  } else if (
+    !rig.samuraiHat.visible &&
+    !rig.chainsawHelmetGroup.visible &&
+    !rig.goatHeadGroup.visible
+  ) {
     rig.hairGroup.visible = true;
     rig.headband.visible = true;
   }
@@ -1280,7 +1354,26 @@ export function setRigChainsawDasher(rig: PlayerRig, isChainsaw: boolean): void 
   if (isChainsaw) {
     rig.hairGroup.visible = false;
     rig.headband.visible = false;
-  } else if (!rig.samuraiHat.visible && !rig.alienHeadGroup.visible) {
+  } else if (
+    !rig.samuraiHat.visible &&
+    !rig.alienHeadGroup.visible &&
+    !rig.goatHeadGroup.visible
+  ) {
+    rig.hairGroup.visible = true;
+    rig.headband.visible = true;
+  }
+}
+
+export function setRigGoat(rig: PlayerRig, isGoat: boolean): void {
+  rig.goatHeadGroup.visible = isGoat;
+  if (isGoat) {
+    rig.hairGroup.visible = true;
+    rig.headband.visible = false;
+  } else if (
+    !rig.samuraiHat.visible &&
+    !rig.alienHeadGroup.visible &&
+    !rig.chainsawHelmetGroup.visible
+  ) {
     rig.hairGroup.visible = true;
     rig.headband.visible = true;
   }

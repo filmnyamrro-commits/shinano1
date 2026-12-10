@@ -17,7 +17,8 @@ export type MaestroClass =
   | 'FOODIE'
   | 'RETIRED_SAMURAI'
   | 'TALL_ALIEN'
-  | 'CHAINSAW_DASHER';
+  | 'CHAINSAW_DASHER'
+  | 'THE_GOAT';
 
 export type MoveType =
   | 'SHOOT'
@@ -38,6 +39,7 @@ export type MoveType =
   | 'ALIEN_CARO_KANN_DESTROYER'
   | 'CHAINSAW_DASH_SAW'
   | 'CHAINSAW_TIME_OUT'
+  | 'GOAT_CHEM_CROSS'
   | 'PASS'
   | 'STEAL'
   | 'BLOCK'
@@ -254,6 +256,98 @@ export const MAESTRO_CLASSES: Record<MaestroClass, MaestroDefinition> = {
     defenderContestPenalty: 0.14,
     shooterBonusPoints: 0,
   },
+  THE_GOAT: {
+    id: 'THE_GOAT',
+    name: 'The GOAT',
+    role: 'Chemical Playmaker',
+    specialty: 'Ankle Cross · Teammate Pass · 8 Chemical Reactions',
+    perkSummary:
+      '+1s math poise, crosses up defenders, & passes to any teammate class to unleash a unique Chemical Reaction (3 PTS)!',
+    specialMoveId: 'GOAT_CHEM_CROSS',
+    specialMoveLabel: 'GOAT Chemical Cross',
+    jerseyColor: '#18181B',
+    accentColor: '#FBBF24',
+    auraColor: '#FDE047',
+    extraTimeSeconds: 1,
+    defenderContestPenalty: 0.14,
+    shooterBonusPoints: 0,
+  },
+};
+
+export interface ChemicalReactionDef {
+  maestroClass: MaestroClass;
+  reactionName: string;
+  formula: string;
+  description: string;
+  primaryColor: string;
+  secondaryColor: string;
+}
+
+export const CLASS_CHEMICAL_REACTIONS: Record<MaestroClass, ChemicalReactionDef> = {
+  BEHIND_SHADOW: {
+    maestroClass: 'BEHIND_SHADOW',
+    reactionName: 'Cryo-Shadow Mist',
+    formula: 'N₂(l) + C → SHADOW FREEZE',
+    description: 'Liquid nitrogen mist freezes the lane and spawns cryo shadow clones!',
+    primaryColor: '#818CF8',
+    secondaryColor: '#38BDF8',
+  },
+  CHARGING_BULL: {
+    maestroClass: 'CHARGING_BULL',
+    reactionName: 'Thermite Magma Blast',
+    formula: 'Fe₂O₃ + 2Al → 2Fe + Al₂O₃',
+    description: 'Molten thermite erupts in a blazing crimson crater blast!',
+    primaryColor: '#EF4444',
+    secondaryColor: '#F97316',
+  },
+  WHITE_SNIPE: {
+    maestroClass: 'WHITE_SNIPE',
+    reactionName: 'Phosphor Laser Flash',
+    formula: 'P₄ + 5O₂ → CHEMILUMINESCENCE',
+    description: 'Dazzling white-hot phosphor flash locks a laser beam straight onto the rim!',
+    primaryColor: '#38BDF8',
+    secondaryColor: '#FEF08A',
+  },
+  FOODIE: {
+    maestroClass: 'FOODIE',
+    reactionName: 'Mentos & Soda Geyser',
+    formula: 'C₆H₁₂O₆ + CO₂↑ → MEGA FIZZ',
+    description: 'Pressurized fizz geyser launches Foodie & the ball sky-high!',
+    primaryColor: '#F472B6',
+    secondaryColor: '#A3E635',
+  },
+  RETIRED_SAMURAI: {
+    maestroClass: 'RETIRED_SAMURAI',
+    reactionName: 'Titanium Oxidation Slash',
+    formula: 'Ti + O₂ → TiO₂ + SPARKS',
+    description: 'White-gold exothermic katana slash splits the air with molten sparks!',
+    primaryColor: '#2DD4BF',
+    secondaryColor: '#FDE047',
+  },
+  TALL_ALIEN: {
+    maestroClass: 'TALL_ALIEN',
+    reactionName: 'Uranium Ionization',
+    formula: '²³⁵U + n⁰ → PLASMA FISSION',
+    description: 'Radioactive lime plasma levitates the receiver in orbital rings!',
+    primaryColor: '#A3E635',
+    secondaryColor: '#C084FC',
+  },
+  CHAINSAW_DASHER: {
+    maestroClass: 'CHAINSAW_DASHER',
+    reactionName: 'Nitro Combustion',
+    formula: '4CH₃NO₂ + 3O₂ → TURBO FLAME',
+    description: 'Nitromethane combustion ignites a spinning 360 turbo flame shot!',
+    primaryColor: '#FACC15',
+    secondaryColor: '#EF4444',
+  },
+  THE_GOAT: {
+    maestroClass: 'THE_GOAT',
+    reactionName: '24K Gold Alchemy',
+    formula: 'Hg + Pb → 24K Au (GOAT)',
+    description: 'Royal alchemy transmutes the basketball into pure glowing championship gold!',
+    primaryColor: '#FBBF24',
+    secondaryColor: '#FEF08A',
+  },
 };
 
 export const MAESTRO_LIST: MaestroDefinition[] = [
@@ -264,6 +358,7 @@ export const MAESTRO_LIST: MaestroDefinition[] = [
   MAESTRO_CLASSES.RETIRED_SAMURAI,
   MAESTRO_CLASSES.TALL_ALIEN,
   MAESTRO_CLASSES.CHAINSAW_DASHER,
+  MAESTRO_CLASSES.THE_GOAT,
 ];
 
 export interface TeamStats {
@@ -285,6 +380,7 @@ export interface CourtAnimationEvent {
   id: number;
   actor: PlayerTeam;
   maestroClass: MaestroClass;
+  teammateMaestro?: MaestroClass;
   move: MoveType;
   success: boolean;
   pointsScored: number;
@@ -480,6 +576,15 @@ export const MAESTRO_SPECIAL_MOVES: Record<MaestroClass, MoveDefinition> = {
     label: 'Dash Saw',
     shortDesc: 'Revs twin chainsaws to dodge past the defender and drain a shot mid-backflip!',
     pointsLabel: '3 PTS · BACKFLIP',
+    points: 3,
+    category: 'CLASS_SPECIAL',
+  },
+  THE_GOAT: {
+    id: 'GOAT_CHEM_CROSS',
+    label: 'GOAT Chemical Cross',
+    shortDesc:
+      'Crosses defender & whips the ball to a teammate—triggering their class Chemical Reaction!',
+    pointsLabel: '3 PTS · CHEM RXN',
     points: 3,
     category: 'CLASS_SPECIAL',
   },

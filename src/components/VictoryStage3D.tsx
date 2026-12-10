@@ -10,6 +10,7 @@ import {
   buildRealisticPlayerRig,
   buildTrophyProp,
   setRigChainsawDasher,
+  setRigGoat,
   setRigHeavyFoodie,
   setRigSamurai,
   setRigTallAlien,
@@ -142,6 +143,7 @@ export const VictoryStage3D: React.FC<VictoryStage3DProps> = ({
     setRigSamurai(champRig, winnerMaestro === 'RETIRED_SAMURAI', false);
     setRigTallAlien(champRig, winnerMaestro === 'TALL_ALIEN');
     setRigChainsawDasher(champRig, winnerMaestro === 'CHAINSAW_DASHER');
+    setRigGoat(champRig, winnerMaestro === 'THE_GOAT');
     scene.add(champRig.root, sachioRig.root);
 
     updatePlayerNameTag(champRig, winnerName, `CHAMPION · ${mDef.name}`, '#fbbf24');
